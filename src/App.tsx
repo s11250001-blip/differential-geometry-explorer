@@ -4,7 +4,7 @@ import { OrbitControls, Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight, Calculator } from 'lucide-react'
 import { calculateGeometry, type ModelId } from './math/geometry'
-import { calculateParametricGeometry, compileParametric, type ParametricExpressions } from './math/parametric'
+import { calculateParametricDerivatives, calculateParametricGeometry, compileParametric, type ParametricExpressions } from './math/parametric'
 import './App.css'
 
 type Page = 'theorem' | 'points' | 'forms'
@@ -82,30 +82,38 @@ function FormsPage(){
  const [model,setModel]=useState<ModelId>('elliptic')
  const [x,setX]=useState(0),[y,setY]=useState(0)
  const [expressions,setExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
- const pointFn=useMemo(()=>{try{return compileParametric(model==='custom'?expressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'})}catch{return compileParametric({x:'u',y:'v',z:'u^2+v^2'})}},[model,expressions])
+ const [appliedExpressions,setAppliedExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
+ const [isConfirmed,setIsConfirmed]=useState(true)
+ const [inputError,setInputError]=useState('')
+ const pointFn=useMemo(()=>compileParametric(model==='custom'?appliedExpressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'}),[model,appliedExpressions])
  const point=useMemo(()=>pointFn(x,y),[pointFn,x,y])
- const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return calculateGeometry('elliptic',x,y)}},[pointFn,x,y])
+ const derivatives=useMemo(()=>{try{return calculateParametricDerivatives(pointFn,x,y)}catch{return null}},[pointFn,x,y])
+ const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return null}},[pointFn,x,y])
  const heightFn=useMemo(()=> (u:number,v:number)=>{
   if(model==='elliptic')return u*u+v*v
   if(model==='hyperbolic')return u*u-v*v
   if(model==='parabolic')return v*v
   return u**4+v**4
  },[model])
- return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>選擇曲面與參數點，逐步查看第一基本形式 I、第二基本形式 II，以及相關幾何量。</p></section>
+ const confirm=()=>{
+  try{
+   const compiled=compileParametric(expressions)
+   compiled(x,y)
+   setAppliedExpressions({...expressions})
+   setModel('custom')
+   setIsConfirmed(true)
+   setInputError('')
+  }catch(error){setInputError(error instanceof Error?error.message:'參數式格式錯誤')}
+ }
+ const vector=(v:number[]|undefined)=>v?v.map(fmt).join(', '):'—'
+ return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>輸入參數化曲面，確認後依序計算一階與二階偏導數，再代入第一、第二基本形式。</p></section>
  <section className="forms-layout forms-layout-revised">
   <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn} pointFn={pointFn}/><mesh position={point}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></section>
-  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs"><label>x(u,v)<input value={expressions.x} onChange={e=>setExpressions(p=>({...p,x:e.target.value}))}/></label><label>y(u,v)<input value={expressions.y} onChange={e=>setExpressions(p=>({...p,y:e.target.value}))}/></label><label>z(u,v)<input value={expressions.z} onChange={e=>setExpressions(p=>({...p,z:e.target.value}))}/></label></div><div className="equation-strip"><span className="equation-label">PARAMETER</span><strong>(x, y) = ({fmt(x)}, {fmt(y)})</strong></div><div className="equation-strip"><span className="equation-label">POINT</span><strong>({point.map(fmt).join(', ')})</strong></div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。</p></div></div></aside>
-  <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>setModel(e.target.value as ModelId)}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select>
-   <div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div>
-   <div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div>
-   <button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button>
-  </aside>
-  <aside className="results-column forms-results"><div className="section-kicker">04 / FUNDAMENTAL FORMS</div><h2>第一與第二基本形式</h2>
-   <div className="form-result-block"><div className="form-result-title"><b>第一基本形式</b><span>First Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div><small>I = E dx² + 2F dxdy + G dy²</small></div>
-   <div className="form-result-block"><div className="form-result-title"><b>第二基本形式</b><span>Second Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div><small>II = e dx² + 2f dxdy + g dy²</small></div>
-   <div className="form-coeff-grid"><Metric label="E = ⟨Xₓ, Xₓ⟩" value={fmt(result.E)}/><Metric label="F = ⟨Xₓ, Xᵧ⟩" value={fmt(result.F)}/><Metric label="G = ⟨Xᵧ, Xᵧ⟩" value={fmt(result.G)}/><Metric label="e = ⟨Xₓₓ, N⟩" value={fmt(result.e)}/><Metric label="f = ⟨Xₓᵧ, N⟩" value={fmt(result.f)}/><Metric label="g = ⟨Xᵧᵧ, N⟩" value={fmt(result.g)}/></div>
-   <div className="form-result-block shape-result"><div className="form-result-title"><b>形狀算子</b><span>S = I⁻¹II</span></div><div className="form-matrix"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div>
-   <div className="verification"><div><b>曲率與分類</b><span className="verified">● 即時計算</span></div><p>κ₁={fmt(result.k1)}　κ₂={fmt(result.k2)}</p><p>H={fmt(result.H)}　K={fmt(result.K)}</p><small>Point Type：{result.classification}</small></div>
+  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs"><label>x(u,v)<input value={expressions.x} onChange={e=>{setExpressions(p=>({...p,x:e.target.value}));setIsConfirmed(false)}}/></label><label>y(u,v)<input value={expressions.y} onChange={e=>{setExpressions(p=>({...p,y:e.target.value}));setIsConfirmed(false)}}/></label><label>z(u,v)<input value={expressions.z} onChange={e=>{setExpressions(p=>({...p,z:e.target.value}));setIsConfirmed(false)}}/></label></div><button className="confirm-calculate" onClick={confirm}><Calculator size={15}/> 確認並計算</button>{inputError&&<p className="input-error">{inputError}</p>}{!isConfirmed&&<p className="pending-note">參數式已修改，請按「確認並計算」套用並重新計算。</p>}<div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。</p></div></div></aside>
+  <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>{setModel(e.target.value as ModelId);setIsConfirmed(true);setInputError('')}}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select><div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div><div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div><button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button></aside>
+  <aside className="results-column forms-results"><div className="section-kicker">04 / FUNDAMENTAL FORMS</div><h2>偏導數與第一、第二基本形式</h2>
+   <div className="derivative-sequence"><div className="derivative-heading"><b>步驟 1–5｜依序計算偏導數</b><span>{isConfirmed?'已確認計算':'顯示上次確認結果'}</span></div>{[['1','Xᵤ','∂X / ∂u',derivatives?.xu],['2','Xᵥ','∂X / ∂v',derivatives?.xv],['3','Xᵤᵤ','∂²X / ∂u²',derivatives?.xuu],['4','Xᵤᵥ','∂²X / ∂u∂v',derivatives?.xuv],['5','Xᵥᵥ','∂²X / ∂v²',derivatives?.xvv]].map(([n,symbol,formula,value])=><div className="derivative-row" key={String(n)}><span className="derivative-number">{n}</span><b>{symbol}</b><small>{formula}</small><code>({vector(value as number[]|undefined)})</code></div>)}</div>
+   {result?<><div className="derivative-heading substitute-heading"><b>步驟 6｜代入基本形式公式</b><span>I、II 即時更新</span></div><div className="form-result-block"><div className="form-result-title"><b>第一基本形式</b><span>First Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div><small>I = E du² + 2F dudv + G dv²</small></div><div className="form-result-block"><div className="form-result-title"><b>第二基本形式</b><span>Second Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div><small>II = e du² + 2f dudv + g dv²</small></div><div className="form-coeff-grid"><Metric label="E = ⟨Xᵤ, Xᵤ⟩" value={fmt(result.E)}/><Metric label="F = ⟨Xᵤ, Xᵥ⟩" value={fmt(result.F)}/><Metric label="G = ⟨Xᵥ, Xᵥ⟩" value={fmt(result.G)}/><Metric label="e = ⟨Xᵤᵤ, N⟩" value={fmt(result.e)}/><Metric label="f = ⟨Xᵤᵥ, N⟩" value={fmt(result.f)}/><Metric label="g = ⟨Xᵥᵥ, N⟩" value={fmt(result.g)}/></div><div className="form-result-block shape-result"><div className="form-result-title"><b>形狀算子</b><span>S = I⁻¹II</span></div><div className="form-matrix"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div><div className="verification"><div><b>曲率與分類</b><span className="verified">● 計算完成</span></div><p>κ₁={fmt(result.k1)}　κ₂={fmt(result.k2)}</p><p>H={fmt(result.H)}　K={fmt(result.K)}</p><small>Point Type：{result.classification}</small></div></>:<div className="input-error">目前參數點無法計算，請檢查參數式與正則性。</div>}
   </aside>
  </section></>
 }
