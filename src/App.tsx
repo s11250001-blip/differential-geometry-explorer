@@ -4,6 +4,7 @@ import { OrbitControls, Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight, Calculator } from 'lucide-react'
 import { calculateGeometry, type ModelId } from './math/geometry'
+import { calculateParametricGeometry, compileParametric, type ParametricExpressions } from './math/parametric'
 import './App.css'
 
 type Page = 'theorem' | 'points' | 'forms'
@@ -18,12 +19,12 @@ const presets: Record<PresetId,{name:string;k1:number;k2:number}> = {
 }
 const pointTypes: PresetId[] = ['elliptic','hyperbolic','parabolic','planar']
 
-function Surface({heightFn}:{heightFn:(x:number,y:number)=>number}) {
+function Surface({heightFn,pointFn}:{heightFn:(x:number,y:number)=>number;pointFn?:(u:number,v:number)=>[number,number,number]}) {
   const geometry = useMemo(() => {
     const min=-1.6,max=1.6,n=90,positions:number[]=[],indices:number[]=[]
     for(let j=0;j<=n;j++) for(let i=0;i<=n;i++){
       const x=min+(max-min)*i/n,y=min+(max-min)*j/n
-      positions.push(x,heightFn(x,y),y)
+      positions.push(...(pointFn?pointFn(x,y):[x,heightFn(x,y),y]))
     }
     for(let j=0;j<n;j++) for(let i=0;i<n;i++){
       const p=j*(n+1)+i
@@ -33,7 +34,7 @@ function Surface({heightFn}:{heightFn:(x:number,y:number)=>number}) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
     g.setIndex(indices);g.computeVertexNormals()
     return g
-  },[heightFn])
+  },[heightFn,pointFn])
   return <mesh geometry={geometry}><meshStandardMaterial color="#5798e8" metalness={0.12} roughness={0.48} side={THREE.DoubleSide}/></mesh>
 }
 function AxisGrid(){return <><Grid position={[0,-.035,0]} args={[5,5]} cellColor="#30415c" sectionColor="#506786" fadeDistance={9} infiniteGrid/><axesHelper args={[1.8]}/></>}
@@ -42,7 +43,7 @@ function TangencyLine(){return <Line points={[new THREE.Vector3(-1.6,0,0),new TH
 function Metric({label,value}:{label:string;value:string}){return <div className="metric"><span>{label}</span><strong>{value}</strong></div>}
 function Matrix({title,values}:{title:string;values:number[]}){return <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/>{title}</div><div className="matrix-values">{values.map((v,i)=><span key={i}>{fmt(v)}</span>)}</div></div>}
 function fmt(n:number){return Math.abs(n)<1e-8?'0':n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')}
-function Header(){return <header className="topbar"><div className="brand"><div className="brand-icon"><Waves size={21}/></div><div><b>Differential Geometry Explorer</b><small>微分幾何互動探索器</small></div></div><div className="top-tag"><span className="live-dot"/> INTERACTIVE LAB <span className="version">v1.4</span></div></header>}
+function Header(){return <header className="topbar"><div className="brand"><div className="brand-icon"><Waves size={21}/></div><div><b>Differential Geometry Explorer</b><small>微分幾何互動探索器</small></div></div><div className="top-tag"><span className="live-dot"/> INTERACTIVE LAB <span className="version">v1.5</span></div></header>}
 function Tabs({page,setPage}:{page:Page;setPage:(p:Page)=>void}){return <nav className="page-tabs"><button className={page==='theorem'?'page-tab active':'page-tab'} onClick={()=>setPage('theorem')}><BookOpen size={15}/> 01 定理視覺化</button><button className={page==='points'?'page-tab active':'page-tab'} onClick={()=>setPage('points')}><Activity size={15}/> 02 Point Type Explorer</button><button className={page==='forms'?'page-tab active':'page-tab'} onClick={()=>setPage('forms')}><Calculator size={15}/> 03 基本形式計算器</button></nav>}
 function CanvasPanel({children}:{children:ReactNode}){return <div className="canvas-wrap"><Canvas camera={{position:[3.7,3.2,4.5],fov:42}}><color attach="background" args={['#101a2b']}/><ambientLight intensity={1.2}/><directionalLight position={[4,7,5]} intensity={2}/>{children}<AxisGrid/><OrbitControls makeDefault enableDamping/></Canvas><div className="canvas-hint">拖曳旋轉 · 滾輪縮放</div></div>}
 function TheoremPage(){
@@ -75,12 +76,16 @@ const formModels = [
  {id:'hyperbolic' as const,label:'Hyperbolic',equation:'z = x² − y²'},
  {id:'parabolic' as const,label:'Parabolic',equation:'z = y²'},
  {id:'planar' as const,label:'Planar',equation:'z = x⁴ + y⁴'},
+ {id:'custom' as const,label:'Custom X(u,v)',equation:'自訂參數式'},
 ]
 function FormsPage(){
  const [model,setModel]=useState<ModelId>('elliptic')
  const [x,setX]=useState(0),[y,setY]=useState(0)
+ const [expressions,setExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
  const selected=formModels.find(m=>m.id===model) ?? formModels[0]
- const result=useMemo(()=>calculateGeometry(model,x,y),[model,x,y])
+ const pointFn=useMemo(()=>compileParametric(model==='custom'?expressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'}),[model,expressions])
+ const point=useMemo(()=>pointFn(x,y),[pointFn,x,y])
+ const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return calculateGeometry('elliptic',x,y)}},[pointFn,x,y])
  const heightFn=useMemo(()=> (u:number,v:number)=>{
   if(model==='elliptic')return u*u+v*v
   if(model==='hyperbolic')return u*u-v*v
@@ -89,11 +94,11 @@ function FormsPage(){
  },[model])
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>選擇曲面與參數點，逐步查看第一基本形式 I、第二基本形式 II，以及相關幾何量。</p></section>
  <section className="forms-layout forms-layout-revised">
-  <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><mesh position={[x,heightFn(x,y),y]}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></section>
-  <aside className="forms-equation"><div className="section-kicker">02 / SURFACE EQUATION</div><h2>曲面與參數點</h2><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{selected.equation}</strong></div><div className="equation-strip"><span className="equation-label">PARAMETER</span><strong>(x, y) = ({fmt(x)}, {fmt(y)})</strong></div><div className="equation-strip"><span className="equation-label">POINT</span><strong>({fmt(x)}, {fmt(y)}, {fmt(heightFn(x,y))})</strong></div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>X(x,y) = (x, y, f(x,y))。以向上單位法向量計算第二基本形式。</p></div></div></aside>
+  <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn} pointFn={pointFn}/><mesh position={point}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></section>
+  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs"><label>x(u,v)<input value={expressions.x} onChange={e=>setExpressions(p=>({...p,x:e.target.value}))}/></label><label>y(u,v)<input value={expressions.y} onChange={e=>setExpressions(p=>({...p,y:e.target.value}))}/></label><label>z(u,v)<input value={expressions.z} onChange={e=>setExpressions(p=>({...p,z:e.target.value}))}/></label></div><div className="equation-strip"><span className="equation-label">PARAMETER</span><strong>(x, y) = ({fmt(x)}, {fmt(y)})</strong></div><div className="equation-strip"><span className="equation-label">POINT</span><strong>({point.map(fmt).join(', ')})</strong></div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。</p></div></div></aside>
   <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>setModel(e.target.value as ModelId)}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select>
-   <div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 x</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div>
-   <div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 y</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div>
+   <div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div>
+   <div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div>
    <button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button>
   </aside>
   <aside className="results-column forms-results"><div className="section-kicker">04 / FUNDAMENTAL FORMS</div><h2>第一與第二基本形式</h2>
