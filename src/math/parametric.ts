@@ -2,11 +2,32 @@ import { compile } from 'mathjs'
 import type { GeometryResult } from './geometry'
 
 export type ParametricExpressions = { x:string; y:string; z:string }
+export type ParametricConstants = { a:number; b:number; c:number }
+export type ExpressionDiagnostic = { coordinate:'x'|'y'|'z'; expression:string; message:string; position?:number }
+export const DEFAULT_PARAMETRIC_CONSTANTS:ParametricConstants = {a:2,b:2,c:3}
 export type ParametricDerivatives = { xu:number[]; xv:number[]; xuu:number[]; xuv:number[]; xvv:number[] }
-export function compileParametric(expressions:ParametricExpressions) {
+export function validateParametricExpressions(expressions:ParametricExpressions,constants:ParametricConstants=DEFAULT_PARAMETRIC_CONSTANTS):ExpressionDiagnostic[] {
+  const diagnostics:ExpressionDiagnostic[]=[]
+  for(const coordinate of ['x','y','z'] as const){
+    const expression=expressions[coordinate]
+    try {
+      const node=compile(expression)
+      const value=node.evaluate({u:0.371,v:0.619,...constants})
+      if(typeof value!=='number'||!Number.isFinite(value)) throw new Error('此公式在測試參數下沒有產生有限的實數。')
+    } catch(error) {
+      const message=error instanceof Error?error.message:String(error)
+      const details=error as {char?:number;index?:number;position?:number}
+      const match=message.match(/char(?:acter)?\\s*[:=]?\\s*(\\d+)/i)
+      const raw=details.char??details.position??(details.index!==undefined?details.index+1:undefined)??(match?Number(match[1]):undefined)
+      diagnostics.push({coordinate,expression,message,position:raw})
+    }
+  }
+  return diagnostics
+}
+export function compileParametric(expressions:ParametricExpressions,constants:ParametricConstants=DEFAULT_PARAMETRIC_CONSTANTS) {
   const compiled = { x: compile(expressions.x), y: compile(expressions.y), z: compile(expressions.z) }
   return (u:number,v:number):[number,number,number] => {
-    const scope={u,v}
+    const scope={u,v,...constants}
     const point=[compiled.x.evaluate(scope),compiled.y.evaluate(scope),compiled.z.evaluate(scope)]
     if(point.some(value=>typeof value!=='number'||!Number.isFinite(value))) throw new Error('Expression must evaluate to finite real numbers.')
     return point as [number,number,number]
