@@ -56,3 +56,13 @@
 
 .forms-layout-revised .forms-results{grid-column:auto}
 @media(max-width:900px){.forms-layout-revised .forms-results{grid-column:auto}}
+
+/* Compact third-page preview and editable parametric coordinates */
+.forms-layout-revised{grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"visual equation" "controls results";gap:18px 22px}
+.forms-layout-revised .canvas-wrap{height:250px}
+.forms-layout-revised .forms-equation .equation-strip{flex-direction:row;align-items:center}
+.parametric-inputs{display:grid;gap:9px;margin:12px 0}
+.parametric-inputs label{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:10px;color:#a9b6c9;font-size:11px}
+.parametric-inputs input{width:100%;min-width:0;padding:10px 11px;border:1px solid #30445f;border-radius:8px;background:#142033;color:#e5edf9;font:12px 'DM Mono',monospace;outline:none}
+.parametric-inputs input:focus{border-color:#75aef4;box-shadow:0 0 0 2px #75aef422}
+@media(max-width:900px){.forms-layout-revised{grid-template-columns:minmax(0,1fr);grid-template-areas:"visual" "equation" "controls" "results"}.forms-layout-revised .canvas-wrap{height:280px}}
