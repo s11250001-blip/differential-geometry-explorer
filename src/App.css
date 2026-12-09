@@ -66,3 +66,20 @@
 .parametric-inputs input{width:100%;min-width:0;padding:10px 11px;border:1px solid #30445f;border-radius:8px;background:#142033;color:#e5edf9;font:12px 'DM Mono',monospace;outline:none}
 .parametric-inputs input:focus{border-color:#75aef4;box-shadow:0 0 0 2px #75aef422}
 @media(max-width:900px){.forms-layout-revised{grid-template-columns:minmax(0,1fr);grid-template-areas:"visual" "equation" "controls" "results"}.forms-layout-revised .canvas-wrap{height:280px}}
+
+/* Confirm-driven parametric differentiation and ordered calculation display */
+.confirm-calculate{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:12px 0 5px;padding:12px;border:1px solid #5d91cb;border-radius:8px;background:#1b3a5e;color:#e5f1ff;font-weight:700;font-size:12px;cursor:pointer;transition:.18s}
+.confirm-calculate:hover{background:#254b76;border-color:#83b8f5}
+.input-error,.pending-note{font-size:11px;line-height:1.6;margin:8px 0;color:#f2a3a3}
+.pending-note{color:#e7bd70}
+.derivative-sequence{margin:10px 0 14px;padding:12px;background:#101d2e;border:1px solid #2b405c;border-radius:9px}
+.derivative-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.derivative-heading b{font-size:11px;color:#c5d9f2}
+.derivative-heading span{font-size:9px;color:#7fcdb2}
+.derivative-row{display:grid;grid-template-columns:24px 52px minmax(80px,1fr) minmax(120px,1.3fr);align-items:center;gap:8px;padding:9px 7px;border-top:1px solid #26364b}
+.derivative-number{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1c3552;color:#9dc8ff;font:10px 'DM Mono',monospace}
+.derivative-row>b{font:600 13px 'DM Mono',monospace;color:#9ec8ff}
+.derivative-row small{font-size:10px;color:#91a2ba}
+.derivative-row code{font:11px 'DM Mono',monospace;color:#e4edf9;text-align:right;overflow-wrap:anywhere}
+.substitute-heading{margin:15px 0 8px;padding-top:12px;border-top:1px solid #2b405c}
+@media(max-width:600px){.derivative-row{grid-template-columns:22px 42px 1fr}.derivative-row code{grid-column:2/-1;text-align:left}}
