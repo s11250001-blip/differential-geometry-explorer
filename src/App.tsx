@@ -64,7 +64,7 @@ export default function App(){
         <div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div>
         <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/> 第一基本形式 I</div><div className="matrix-values"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div></div>
         <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/> 第二基本形式 II</div><div className="matrix-values"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div></div>
-        <div className="matrix-card shape-card"><div className="matrix-title"><Activity size={15}/> 形狀算子 S = I⁻¹II</div><div className="matrix-values"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</div></div>
+        <div className="matrix-card shape-card"><div className="matrix-title"><Activity size={15}/> 形狀算子 S = I⁻¹II</div><div className="matrix-values"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div>
         <div className="verification"><div><b>分類驗證</b><span className="verified">● 已計算</span></div><p>K = κ₁ × κ₂ = {fmt(result.K)}</p><small>{result.classification==='Elliptic'?'兩個主曲率同號。':result.classification==='Hyperbolic'?'兩個主曲率異號。':result.classification==='Parabolic'?'一個主曲率為零，另一個不為零。':'兩個主曲率皆為零。'}</small></div>
       </aside>
     </section>
