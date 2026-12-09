@@ -47,7 +47,7 @@ function Tabs({page,setPage}:{page:Page;setPage:(p:Page)=>void}){return <nav cla
 function CanvasPanel({children}:{children:ReactNode}){return <div className="canvas-wrap"><Canvas camera={{position:[3.7,3.2,4.5],fov:42}}><color attach="background" args={['#101a2b']}/><ambientLight intensity={1.2}/><directionalLight position={[4,7,5]} intensity={2}/>{children}<AxisGrid/><OrbitControls makeDefault enableDamping/></Canvas><div className="canvas-hint">拖曳旋轉 · 滾輪縮放</div></div>}
 function TheoremPage(){
  const [model,setModel]=useState<TheoremModel>('parabolic')
- const heightFn=useMemo(()=>(x:number,y:number)=>model==='parabolic'?y*y:y**4,[model])
+ const heightFn=useMemo(()=>(_x:number,y:number)=>model==='parabolic'?y*y:y**4,[model])
  const result=useMemo(()=>calculateGeometry(model==='parabolic'?'parabolic':'planar',0,0),[model])
  const planar=model==='planar'
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · THEOREM EXPLORER</div><h1>沿曲線相切，<em>曲率會告訴我們什麼？</em></h1><p>視覺化理解：若正則曲面沿正則曲線與固定平面相切，曲線上的點必為拋物點或平坦點。</p></section>
