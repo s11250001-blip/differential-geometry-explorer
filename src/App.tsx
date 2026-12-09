@@ -7,15 +7,16 @@ import { calculateGeometry, type ModelId } from './math/geometry'
 import './App.css'
 
 type Page = 'theorem' | 'points'
+type PresetId = Exclude<ModelId, 'custom'>
 type TheoremModel = 'parabolic' | 'planar'
 
-const presets: Record<ModelId,{name:string;k1:number;k2:number}> = {
+const presets: Record<PresetId,{name:string;k1:number;k2:number}> = {
   elliptic:{name:'Elliptic',k1:2,k2:2},
   hyperbolic:{name:'Hyperbolic',k1:2,k2:-2},
   parabolic:{name:'Parabolic',k1:0,k2:2},
   planar:{name:'Planar',k1:0,k2:0},
 }
-const pointTypes: ModelId[] = ['elliptic','hyperbolic','parabolic','planar']
+const pointTypes: PresetId[] = ['elliptic','hyperbolic','parabolic','planar']
 
 function Surface({heightFn}:{heightFn:(x:number,y:number)=>number}) {
   const geometry = useMemo(() => {
@@ -57,11 +58,11 @@ function TheoremPage(){
  </section></>
 }
 function PointPage(){
- const [model,setModel]=useState<ModelId>('elliptic')
+ const [model,setModel]=useState<PresetId>('elliptic')
  const [k1,setK1]=useState(2),[k2,setK2]=useState(2)
  const heightFn=useMemo(()=>(x:number,y:number)=>.5*(k1*x*x+k2*y*y),[k1,k2])
  const result=useMemo(()=>calculateGeometry('custom',0,0,k1,k2),[k1,k2])
- const choose=(id:ModelId)=>{setModel(id);setK1(presets[id].k1);setK2(presets[id].k2)}
+ const choose=(id:PresetId)=>{setModel(id);setK1(presets[id].k1);setK2(presets[id].k2)}
  const type=result.classification
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · POINT CLASSIFICATION</div><h1>認識曲面上的<em>四種點型。</em></h1><p>調整兩個主曲率，觀察曲面形狀與點型分類如何改變。</p></section>
  <section className="workspace"><aside className="sidebar"><div className="section-kicker">01 / POINT TYPE PRESETS</div><h2>選擇預設點型</h2><div className="model-list">{pointTypes.map((id,i)=><button key={id} onClick={()=>choose(id)} className={model===id?'model-card selected':'model-card'}><span className="model-number">0{i+1}</span><span className="model-copy"><b>{presets[id].name}</b><small>κ₁={presets[id].k1}, κ₂={presets[id].k2}</small></span><span className="select-mark">{model===id?'●':'○'}</span></button>)}</div><div className="parameter"><div className="parameter-head"><label>主曲率 k₁</label><b>{k1.toFixed(1)}</b></div><input aria-label="主曲率 k1" type="range" min="-3" max="3" step=".1" value={k1} onChange={e=>setK1(Number(e.target.value))}/><div className="range-labels"><span>−3</span><span>0</span><span>3</span></div></div><div className="parameter"><div className="parameter-head"><label>主曲率 k₂</label><b>{k2.toFixed(1)}</b></div><input aria-label="主曲率 k2" type="range" min="-3" max="3" step=".1" value={k2} onChange={e=>setK2(Number(e.target.value))}/><div className="range-labels"><span>−3</span><span>0</span><span>3</span></div></div><button className="icon-button reset-curvature" onClick={()=>choose('elliptic')}><RotateCcw size={15}/> 重設為 Elliptic</button><div className="theorem-note"><div className="note-icon"><ArrowLeftRight size={17}/></div><div><b>即時互動</b><p>滑桿直接設定原點的兩個主曲率，曲面及右側數值會同步更新。</p></div></div></aside>
