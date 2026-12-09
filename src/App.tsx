@@ -105,7 +105,7 @@ function FormsPage(){
   </aside>
  </section></>
 }
-\nexport default function App(){
+export default function App(){
  const [page,setPage]=useState<Page>('theorem')
  return <main className="shell"><Header/><Tabs page={page} setPage={setPage}/>{page==='theorem'?<TheoremPage/>:page==='points'?<PointPage/>:<FormsPage/>}<footer><span>DIFFERENTIAL GEOMETRY EXPLORER</span><span>向上單位法向量 · Shape operator convention: S = −dN</span><span>Built for mathematical exploration</span></footer></main>
 }
