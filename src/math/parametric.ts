@@ -12,12 +12,21 @@ export function validateParametricExpressions(expressions:ParametricExpressions,
     const expression=expressions[coordinate]
     try {
       const node=compile(expression)
-      const value=node.evaluate({u:0.371,v:0.619,...constants})
-      if(typeof value!=='number'||!Number.isFinite(value)) throw new Error('此公式在測試參數下沒有產生有限的實數。')
+      const samples=[[0.371,0.619],[0.83,1.17],[-0.47,0.29]] as const
+      let evaluated=false
+      let lastError:unknown
+      for(const [u,v] of samples){
+        try{
+          const value=node.evaluate({u,v,...constants})
+          if(typeof value==='number'&&Number.isFinite(value)){evaluated=true;break}
+          lastError=new Error('公式必須在有效參數範圍內產生有限的實數。')
+        }catch(error){lastError=error}
+      }
+      if(!evaluated) throw lastError??new Error('公式無法在測試參數下計算。')
     } catch(error) {
       const message=error instanceof Error?error.message:String(error)
       const details=error as {char?:number;index?:number;position?:number}
-      const match=message.match(/char(?:acter)?\\s*[:=]?\\s*(\\d+)/i)
+      const match=message.match(/char(?:acter)?\s*[:=]?\s*(\d+)/i)
       const raw=details.char??details.position??(details.index!==undefined?details.index+1:undefined)??(match?Number(match[1]):undefined)
       diagnostics.push({coordinate,expression,message,position:raw})
     }
