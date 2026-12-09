@@ -34,3 +34,22 @@
 .shape-result{border-color:#395a82}
 @media(max-width:1150px){.forms-layout{grid-template-columns:230px minmax(320px,1fr)}.forms-layout .results-column{grid-column:1/-1;display:block}.forms-layout .form-coeff-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:760px){.forms-layout{grid-template-columns:1fr;gap:14px}.forms-layout .results-column{grid-column:auto}.forms-layout .form-coeff-grid{grid-template-columns:1fr 1fr}}
+
+
+/* Fundamental forms page: compact preview on the upper-left, details on the right. */
+.forms-layout-revised{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);grid-template-areas:"visual equation" "controls results";gap:18px 22px;align-items:start}
+.forms-layout-revised .forms-visual{grid-area:visual;min-width:0}
+.forms-layout-revised .forms-equation{grid-area:equation;min-width:0;padding:20px;background:#101827;border:1px solid #202d40;border-radius:13px}
+.forms-layout-revised .forms-controls{grid-area:controls;min-width:0}
+.forms-layout-revised .forms-results{grid-area:results;min-width:0;display:block}
+.forms-layout-revised .canvas-wrap{height:330px}
+.forms-layout-revised .forms-equation h2,.forms-layout-revised .forms-controls h2,.forms-layout-revised .forms-results h2{font-size:17px;margin:7px 0 15px}
+.forms-layout-revised .forms-equation .equation-strip{margin-top:10px;align-items:flex-start;flex-direction:column;gap:6px}
+.forms-layout-revised .forms-equation .equation-strip strong{font-size:13px}
+.forms-layout-revised .forms-equation .theorem-note{margin-top:14px}
+.forms-layout-revised .forms-controls .form-control-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.forms-layout-revised .forms-controls .parameter{margin-top:12px}
+.forms-layout-revised .forms-results .form-coeff-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.forms-layout-revised .forms-results .form-result-block{margin-top:9px}
+@media(max-width:900px){.forms-layout-revised{grid-template-columns:minmax(0,1fr);grid-template-areas:"visual" "equation" "controls" "results"}.forms-layout-revised .canvas-wrap{height:330px}.forms-layout-revised .forms-results .form-coeff-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.forms-layout-revised .canvas-wrap{height:280px}.forms-layout-revised .forms-controls .form-control-pair{grid-template-columns:1fr}.forms-layout-revised .forms-results .form-coeff-grid{grid-template-columns:1fr 1fr}}
