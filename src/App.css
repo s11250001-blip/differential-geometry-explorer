@@ -53,3 +53,6 @@
 .forms-layout-revised .forms-results .form-result-block{margin-top:9px}
 @media(max-width:900px){.forms-layout-revised{grid-template-columns:minmax(0,1fr);grid-template-areas:"visual" "equation" "controls" "results"}.forms-layout-revised .canvas-wrap{height:330px}.forms-layout-revised .forms-results .form-coeff-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.forms-layout-revised .canvas-wrap{height:280px}.forms-layout-revised .forms-controls .form-control-pair{grid-template-columns:1fr}.forms-layout-revised .forms-results .form-coeff-grid{grid-template-columns:1fr 1fr}}
+
+.forms-layout-revised .forms-results{grid-column:auto}
+@media(max-width:900px){.forms-layout-revised .forms-results{grid-column:auto}}
