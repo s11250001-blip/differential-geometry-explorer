@@ -29,3 +29,15 @@ describe('four point types at the origin', () => {
     expect(r.classification).toBe('Planar')
   })
 })
+
+describe('fundamental form coefficients', () => {
+  it('computes I and II for z=x²+y² at a non-origin point', () => {
+    const r = calculateGeometry('elliptic',0.5,0.5)
+    expect(r.E).toBeCloseTo(2)
+    expect(r.F).toBeCloseTo(1)
+    expect(r.G).toBeCloseTo(2)
+    expect(r.e).toBeCloseTo(2/Math.sqrt(3))
+    expect(r.f).toBeCloseTo(0)
+    expect(r.g).toBeCloseTo(2/Math.sqrt(3))
+  })
+})
