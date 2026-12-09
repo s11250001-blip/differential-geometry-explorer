@@ -22,8 +22,8 @@ export function calculateParametricGeometry(point:(u:number,v:number)=>[number,n
   const cross=(a:number[],b:number[])=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
   const scale=(a:number[],s:number)=>a.map(n=>n*s)
   const xu=scale(sub(pu,mu),1/(2*h)),xv=scale(sub(pv,mv),1/(2*h))
-  const xuu=scale(sub(sub(pu,p.map((n,i)=>2*n)),mu),1/(h*h))
-  const xvv=scale(sub(sub(pv,p.map((n,i)=>2*n)),mv),1/(h*h))
+  const xuu=scale(sub(sub(pu,p.map(n=>2*n)),mu),1/(h*h))
+  const xvv=scale(sub(sub(pv,p.map(n=>2*n)),mv),1/(h*h))
   const xuv=scale(sub(sub(puv1,puv2),sub(puv3,puv4)),1/(4*h*h))
   const raw=cross(xu,xv),norm=Math.sqrt(dot(raw,raw))
   if(norm<1e-10) throw new Error('This parameter point is singular: Xu × Xv = 0.')
