@@ -83,3 +83,31 @@
 .derivative-row code{font:11px 'DM Mono',monospace;color:#e4edf9;text-align:right;overflow-wrap:anywhere}
 .substitute-heading{margin:15px 0 8px;padding-top:12px;border-top:1px solid #2b405c}
 @media(max-width:600px){.derivative-row{grid-template-columns:22px 42px 1fr}.derivative-row code{grid-column:2/-1;text-align:left}}
+
+
+/* Live expression validation and parameter constants */
+.expression-field{display:grid;gap:5px}
+.expression-field>label{color:#a9b6c9;font-size:11px}
+.expression-control{display:flex;align-items:center;gap:8px;min-width:0}
+.expression-control input{flex:1;min-width:0}
+.parametric-inputs .expression-control input.expression-invalid{border-color:#d97878;box-shadow:0 0 0 2px #d9787822}
+.syntax-indicator{flex:none;font-size:9px;white-space:nowrap}
+.syntax-valid{color:#6ed5b4}
+.syntax-error{color:#f29b9b}
+.syntax-diagnostic{padding:7px 9px;border:1px solid #704047;background:#2a1b26;border-radius:6px;color:#f0b1b1;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.syntax-diagnostic p{margin:3px 0;color:#f4c47c}
+.syntax-diagnostic code{display:block;font:10px 'DM Mono',monospace;white-space:pre-wrap;color:#ffd5d5}
+.constant-settings{margin:11px 0;padding:11px 12px;background:#121f30;border:1px solid #2b405c;border-radius:8px}
+.constant-settings-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.constant-settings-title b{font-size:11px;color:#c5d9f2}
+.constant-settings-title small{font-size:9px;color:#91a2ba}
+.constant-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.constant-inputs label{display:flex;align-items:center;gap:7px;color:#9ec8ff;font:12px 'DM Mono',monospace}
+.constant-inputs input{width:100%;min-width:0;padding:7px 8px;border:1px solid #30445f;border-radius:6px;background:#142033;color:#e5edf9;font:11px 'DM Mono',monospace}
+.syntax-summary{display:grid;gap:3px;padding:9px 11px;margin:9px 0;background:#112a29;border:1px solid #24534d;border-radius:7px}
+.syntax-summary span{font-size:10px;color:#79d9b9}
+.syntax-summary small{font-size:9px;color:#9ab9ae;line-height:1.5}
+.syntax-summary.has-errors{background:#2a1b26;border-color:#704047}
+.syntax-summary.has-errors span,.syntax-summary.has-errors small{color:#f0aaaa}
+.confirm-calculate:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.5)}
+@media(max-width:600px){.constant-settings-title{align-items:flex-start;flex-direction:column}.constant-inputs{gap:6px}}
