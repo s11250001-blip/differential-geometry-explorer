@@ -4,7 +4,7 @@ import { OrbitControls, Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight, Calculator } from 'lucide-react'
 import { calculateGeometry, type ModelId } from './math/geometry'
-import { calculateParametricDerivatives, calculateParametricGeometry, compileParametric, type ParametricExpressions } from './math/parametric'
+import { calculateParametricDerivatives, calculateParametricGeometry, compileParametric, validateParametricExpressions, DEFAULT_PARAMETRIC_CONSTANTS, type ParametricExpressions, type ParametricConstants } from './math/parametric'
 import './App.css'
 
 type Page = 'theorem' | 'points' | 'forms'
@@ -83,9 +83,12 @@ function FormsPage(){
  const [x,setX]=useState(0),[y,setY]=useState(0)
  const [expressions,setExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
  const [appliedExpressions,setAppliedExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
+ const [constants,setConstants]=useState<ParametricConstants>(DEFAULT_PARAMETRIC_CONSTANTS)
+ const [appliedConstants,setAppliedConstants]=useState<ParametricConstants>(DEFAULT_PARAMETRIC_CONSTANTS)
  const [isConfirmed,setIsConfirmed]=useState(true)
  const [inputError,setInputError]=useState('')
- const pointFn=useMemo(()=>compileParametric(model==='custom'?appliedExpressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'}),[model,appliedExpressions])
+ const diagnostics=useMemo(()=>validateParametricExpressions(expressions,constants),[expressions,constants])
+ const pointFn=useMemo(()=>compileParametric(model==='custom'?appliedExpressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'},appliedConstants),[model,appliedExpressions,appliedConstants])
  const point=useMemo(()=>pointFn(x,y),[pointFn,x,y])
  const derivatives=useMemo(()=>{try{return calculateParametricDerivatives(pointFn,x,y)}catch{return null}},[pointFn,x,y])
  const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return null}},[pointFn,x,y])
@@ -97,9 +100,11 @@ function FormsPage(){
  },[model])
  const confirm=()=>{
   try{
-   const compiled=compileParametric(expressions)
+   if(diagnostics.length){setInputError('請先修正公式錯誤，再確認計算。');return}
+   const compiled=compileParametric(expressions,constants)
    compiled(x,y)
    setAppliedExpressions({...expressions})
+   setAppliedConstants({...constants})
    setModel('custom')
    setIsConfirmed(true)
    setInputError('')
@@ -109,7 +114,7 @@ function FormsPage(){
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>輸入參數化曲面，確認後依序計算一階與二階偏導數，再代入第一、第二基本形式。</p></section>
  <section className="forms-layout forms-layout-revised">
   <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn} pointFn={pointFn}/><mesh position={point}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></section>
-  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs"><label>x(u,v)<input value={expressions.x} onChange={e=>{setExpressions(p=>({...p,x:e.target.value}));setIsConfirmed(false)}}/></label><label>y(u,v)<input value={expressions.y} onChange={e=>{setExpressions(p=>({...p,y:e.target.value}));setIsConfirmed(false)}}/></label><label>z(u,v)<input value={expressions.z} onChange={e=>{setExpressions(p=>({...p,z:e.target.value}));setIsConfirmed(false)}}/></label></div><button className="confirm-calculate" onClick={confirm}><Calculator size={15}/> 確認並計算</button>{inputError&&<p className="input-error">{inputError}</p>}{!isConfirmed&&<p className="pending-note">參數式已修改，請按「確認並計算」套用並重新計算。</p>}<div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。</p></div></div></aside>
+  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs">{(['x','y','z'] as const).map(coordinate=>{const diagnostic=diagnostics.find(item=>item.coordinate===coordinate);return <div className="expression-field" key={coordinate}><label htmlFor={`expr-${coordinate}`}>{coordinate}(u,v)</label><div className="expression-control"><input id={`expr-${coordinate}`} className={diagnostic?'expression-invalid':''} aria-invalid={!!diagnostic} value={expressions[coordinate]} onChange={e=>{setExpressions(p=>({...p,[coordinate]:e.target.value}));setIsConfirmed(false);setInputError('')}}/><span className={diagnostic?'syntax-indicator syntax-error':'syntax-indicator syntax-valid'}>{diagnostic?'錯誤':'語法 OK'}</span></div>{diagnostic&&<div className="syntax-diagnostic"><b>{coordinate}(u,v)：</b>{diagnostic.message}{diagnostic.position!==undefined&&<><p>錯誤位置：第 {diagnostic.position} 個字元</p><code>{diagnostic.expression}</code><code>{' '.repeat(Math.max(0,diagnostic.position-1))}↑</code></>}</div>}</div>})}</div><div className="constant-settings"><div className="constant-settings-title"><b>參數常數</b><small>可在公式中使用 a、b、c</small></div><div className="constant-inputs">{(['a','b','c'] as const).map(key=><label key={key}>{key}<input type="number" step="any" value={constants[key]} onChange={e=>{setConstants(p=>({...p,[key]:Number(e.target.value)}));setIsConfirmed(false);setInputError('')}}/></label>)}</div></div><div className={diagnostics.length?'syntax-summary has-errors':'syntax-summary'}><span>{diagnostics.length?`發現 ${diagnostics.length} 個公式錯誤`:'三個座標函數語法檢查通過'}</span><small>{diagnostics.length?'請依照欄位提示修正錯誤位置。':'使用 u、v 與常數 a、b、c；按確認後才會更新曲面與偏導數。'}</small></div><button className="confirm-calculate" onClick={confirm} disabled={diagnostics.length>0}><Calculator size={15}/> 確認並計算</button>{inputError&&<p className="input-error">{inputError}</p>}{!isConfirmed&&<p className="pending-note">參數式已修改，請按「確認並計算」套用並重新計算。</p>}<div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。a、b、c 可在下方自行設定。</p></div></div></aside>
   <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>{setModel(e.target.value as ModelId);setIsConfirmed(true);setInputError('')}}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select><div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div><div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div><button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button></aside>
   <aside className="results-column forms-results"><div className="section-kicker">04 / FUNDAMENTAL FORMS</div><h2>偏導數與第一、第二基本形式</h2>
    <div className="derivative-sequence"><div className="derivative-heading"><b>步驟 1–5｜依序計算偏導數</b><span>{isConfirmed?'已確認計算':'顯示上次確認結果'}</span></div>{[['1','Xᵤ','∂X / ∂u',derivatives?.xu],['2','Xᵥ','∂X / ∂v',derivatives?.xv],['3','Xᵤᵤ','∂²X / ∂u²',derivatives?.xuu],['4','Xᵤᵥ','∂²X / ∂u∂v',derivatives?.xuv],['5','Xᵥᵥ','∂²X / ∂v²',derivatives?.xvv]].map(([n,symbol,formula,value])=><div className="derivative-row" key={String(n)}><span className="derivative-number">{n}</span><b>{symbol}</b><small>{formula}</small><code>({vector(value as number[]|undefined)})</code></div>)}</div>
