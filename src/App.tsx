@@ -2,11 +2,11 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
-import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight } from 'lucide-react'
+import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight, Calculator } from 'lucide-react'
 import { calculateGeometry, type ModelId } from './math/geometry'
 import './App.css'
 
-type Page = 'theorem' | 'points'
+type Page = 'theorem' | 'points' | 'forms'
 type PresetId = Exclude<ModelId, 'custom'>
 type TheoremModel = 'parabolic' | 'planar'
 
@@ -43,7 +43,7 @@ function Metric({label,value}:{label:string;value:string}){return <div className
 function Matrix({title,values}:{title:string;values:number[]}){return <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/>{title}</div><div className="matrix-values">{values.map((v,i)=><span key={i}>{fmt(v)}</span>)}</div></div>}
 function fmt(n:number){return Math.abs(n)<1e-8?'0':n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')}
 function Header(){return <header className="topbar"><div className="brand"><div className="brand-icon"><Waves size={21}/></div><div><b>Differential Geometry Explorer</b><small>微分幾何互動探索器</small></div></div><div className="top-tag"><span className="live-dot"/> INTERACTIVE LAB <span className="version">v1.2</span></div></header>}
-function Tabs({page,setPage}:{page:Page;setPage:(p:Page)=>void}){return <nav className="page-tabs"><button className={page==='theorem'?'page-tab active':'page-tab'} onClick={()=>setPage('theorem')}><BookOpen size={15}/> 01 定理視覺化</button><button className={page==='points'?'page-tab active':'page-tab'} onClick={()=>setPage('points')}><Activity size={15}/> 02 Point Type Explorer</button></nav>}
+function Tabs({page,setPage}:{page:Page;setPage:(p:Page)=>void}){return <nav className="page-tabs"><button className={page==='theorem'?'page-tab active':'page-tab'} onClick={()=>setPage('theorem')}><BookOpen size={15}/> 01 定理視覺化</button><button className={page==='points'?'page-tab active':'page-tab'} onClick={()=>setPage('points')}><Activity size={15}/> 02 Point Type Explorer</button><button className={page==='forms'?'page-tab active':'page-tab'} onClick={()=>setPage('forms')}><Calculator size={15}/> 03 基本形式計算器</button></nav>}
 function CanvasPanel({children}:{children:ReactNode}){return <div className="canvas-wrap"><Canvas camera={{position:[3.7,3.2,4.5],fov:42}}><color attach="background" args={['#101a2b']}/><ambientLight intensity={1.2}/><directionalLight position={[4,7,5]} intensity={2}/>{children}<AxisGrid/><OrbitControls makeDefault enableDamping/></Canvas><div className="canvas-hint">拖曳旋轉 · 滾輪縮放</div></div>}
 function TheoremPage(){
  const [model,setModel]=useState<TheoremModel>('parabolic')
@@ -69,7 +69,43 @@ function PointPage(){
  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / 3D VISUALIZATION</div><h2>曲面與觀察點</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><PointMarker/></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 觀察點（原點）</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>z = ½({fmt(k1)}x² + {fmt(k2)}y²)</strong><span className="equation-divider"/><span className="equation-label">POINT</span><strong>(0, 0, 0)</strong></div><p className="model-description">在原點，第一基本形式為單位矩陣，第二基本形式的對角元素即為 k₁、k₂，因此可直接控制兩個主曲率。</p></section>
  <aside className="results-column"><div className="section-kicker">03 / CURVATURE ANALYSIS</div><h2>曲率分析</h2><div className="classification"><span>POINT TYPE</span><b>{type}</b></div><div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div><Matrix title="第一基本形式 I" values={[result.E,result.F,result.F,result.G]}/><Matrix title="第二基本形式 II" values={[result.e,result.f,result.f,result.g]}/><Matrix title="形狀算子 S = I⁻¹II" values={[result.shape[0][0],result.shape[0][1],result.shape[1][0],result.shape[1][1]]}/><div className="verification"><div><b>分類依據</b><span className="verified">● 即時更新</span></div><p>K = κ₁ × κ₂ = {fmt(result.K)}</p><small>{type==='Elliptic'?'兩個主曲率同號，K > 0。':type==='Hyperbolic'?'兩個主曲率異號，K < 0。':type==='Parabolic'?'恰有一個主曲率為零，K = 0。':'兩個主曲率皆為零，K = 0。'}</small></div></aside></section></>
 }
-export default function App(){
+
+const formModels = [
+ {id:'elliptic' as const,label:'Elliptic',equation:'z = x² + y²'},
+ {id:'hyperbolic' as const,label:'Hyperbolic',equation:'z = x² − y²'},
+ {id:'parabolic' as const,label:'Parabolic',equation:'z = y²'},
+ {id:'planar' as const,label:'Planar',equation:'z = x⁴ + y⁴'},
+]
+function FormsPage(){
+ const [model,setModel]=useState<ModelId>('elliptic')
+ const [x,setX]=useState(0),[y,setY]=useState(0)
+ const selected=formModels.find(m=>m.id===model) ?? formModels[0]
+ const result=useMemo(()=>calculateGeometry(model,x,y),[model,x,y])
+ const heightFn=useMemo(()=> (u:number,v:number)=>{
+  if(model==='elliptic')return u*u+v*v
+  if(model==='hyperbolic')return u*u-v*v
+  if(model==='parabolic')return v*v
+  return u**4+v**4
+ },[model])
+ return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>選擇曲面與參數點，逐步查看第一基本形式 I、第二基本形式 II，以及相關幾何量。</p></section>
+ <section className="forms-layout">
+  <aside className="sidebar"><div className="section-kicker">01 / SURFACE & POINT</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>setModel(e.target.value as ModelId)}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select>
+   <div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 x</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div>
+   <div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 y</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div>
+   <button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button>
+   <div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>計算說明</b><p>圖形曲面 X(x,y)=(x,y,f(x,y))，採向上單位法向量。改變 x、y 時，所有係數即時重算。</p></div></div>
+  </aside>
+  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><mesh position={[x,heightFn(x,y),y]}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{selected.equation}</strong><span className="equation-divider"/><span className="equation-label">POINT</span><strong>({fmt(x)}, {fmt(y)}, {fmt(heightFn(x,y))})</strong></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用左側滑桿改變參數位置。</p></section>
+  <aside className="results-column"><div className="section-kicker">03 / FUNDAMENTAL FORMS</div><h2>第一與第二基本形式</h2>
+   <div className="form-result-block"><div className="form-result-title"><b>第一基本形式</b><span>First Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div><small>I = E dx² + 2F dxdy + G dy²</small></div>
+   <div className="form-result-block"><div className="form-result-title"><b>第二基本形式</b><span>Second Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div><small>II = e dx² + 2f dxdy + g dy²</small></div>
+   <div className="form-coeff-grid"><Metric label="E = ⟨Xₓ, Xₓ⟩" value={fmt(result.E)}/><Metric label="F = ⟨Xₓ, Xᵧ⟩" value={fmt(result.F)}/><Metric label="G = ⟨Xᵧ, Xᵧ⟩" value={fmt(result.G)}/><Metric label="e = ⟨Xₓₓ, N⟩" value={fmt(result.e)}/><Metric label="f = ⟨Xₓᵧ, N⟩" value={fmt(result.f)}/><Metric label="g = ⟨Xᵧᵧ, N⟩" value={fmt(result.g)}/></div>
+   <div className="form-result-block shape-result"><div className="form-result-title"><b>形狀算子</b><span>S = I⁻¹II</span></div><div className="form-matrix"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div>
+   <div className="verification"><div><b>曲率與分類</b><span className="verified">● 即時計算</span></div><p>κ₁={fmt(result.k1)}　κ₂={fmt(result.k2)}</p><p>H={fmt(result.H)}　K={fmt(result.K)}</p><small>Point Type：{result.classification}</small></div>
+  </aside>
+ </section></>
+}
+\nexport default function App(){
  const [page,setPage]=useState<Page>('theorem')
- return <main className="shell"><Header/><Tabs page={page} setPage={setPage}/>{page==='theorem'?<TheoremPage/>:<PointPage/>}<footer><span>DIFFERENTIAL GEOMETRY EXPLORER</span><span>向上單位法向量 · Shape operator convention: S = −dN</span><span>Built for mathematical exploration</span></footer></main>
+ return <main className="shell"><Header/><Tabs page={page} setPage={setPage}/>{page==='theorem'?<TheoremPage/>:page==='points'?<PointPage/>:<FormsPage/>}<footer><span>DIFFERENTIAL GEOMETRY EXPLORER</span><span>向上單位法向量 · Shape operator convention: S = −dN</span><span>Built for mathematical exploration</span></footer></main>
 }
