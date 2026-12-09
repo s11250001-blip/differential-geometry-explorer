@@ -1,24 +1,28 @@
 import { useMemo, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, Grid } from '@react-three/drei'
+import { OrbitControls, Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
-import { Activity, BookOpen, RotateCcw, Sigma, Waves } from 'lucide-react'
-import { calculateGeometry, surfaceDomain, surfaceHeight, type ModelId } from './math/geometry'
+import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight } from 'lucide-react'
+import { calculateGeometry, type ModelId } from './math/geometry'
 import './App.css'
 
-const models: {id:ModelId;name:string;type:string;equation:string;description:string}[] = [
-  {id:'elliptic',name:'橢圓點',type:'ELLIPTIC',equation:'z = x² + y²',description:'原點兩個主曲率同號（κ₁ = 2、κ₂ = 2），因此高斯曲率 K > 0。'},
-  {id:'hyperbolic',name:'雙曲點',type:'HYPERBOLIC',equation:'z = x² − y²',description:'原點兩個主曲率異號（κ₁ = 2、κ₂ = −2），因此高斯曲率 K < 0。'},
-  {id:'parabolic',name:'拋物點',type:'PARABOLIC',equation:'z = y²',description:'原點恰有一個主曲率為 0，另一個不為 0，因此 K = 0。'},
-  {id:'planar',name:'平坦點',type:'PLANAR',equation:'z = x⁴ + y⁴',description:'原點兩個主曲率皆為 0，因此 K = 0；但曲面在原點附近並非平面。'},
-]
+type Page = 'theorem' | 'points'
+type TheoremModel = 'parabolic' | 'planar'
 
-function Surface({model}:{model:ModelId}) {
+const presets: Record<ModelId,{name:string;k1:number;k2:number}> = {
+  elliptic:{name:'Elliptic',k1:2,k2:2},
+  hyperbolic:{name:'Hyperbolic',k1:2,k2:-2},
+  parabolic:{name:'Parabolic',k1:0,k2:2},
+  planar:{name:'Planar',k1:0,k2:0},
+}
+const pointTypes: ModelId[] = ['elliptic','hyperbolic','parabolic','planar']
+
+function Surface({heightFn}:{heightFn:(x:number,y:number)=>number}) {
   const geometry = useMemo(() => {
-    const {min,max}=surfaceDomain(), n=90, positions:number[]=[], indices:number[]=[]
+    const min=-1.6,max=1.6,n=90,positions:number[]=[],indices:number[]=[]
     for(let j=0;j<=n;j++) for(let i=0;i<=n;i++){
-      const x=min+(max-min)*i/n, y=min+(max-min)*j/n
-      positions.push(x,surfaceHeight(model,x,y),y)
+      const x=min+(max-min)*i/n,y=min+(max-min)*j/n
+      positions.push(x,heightFn(x,y),y)
     }
     for(let j=0;j<n;j++) for(let i=0;i<n;i++){
       const p=j*(n+1)+i
@@ -28,46 +32,43 @@ function Surface({model}:{model:ModelId}) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
     g.setIndex(indices);g.computeVertexNormals()
     return g
-  },[model])
+  },[heightFn])
   return <mesh geometry={geometry}><meshStandardMaterial color="#5798e8" metalness={0.12} roughness={0.48} side={THREE.DoubleSide}/></mesh>
 }
-
-function ObservationPoint() {
-  return <mesh position={[0,0.025,0]}><sphereGeometry args={[0.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={0.8}/></mesh>
+function AxisGrid(){return <><Grid position={[0,-.035,0]} args={[5,5]} cellColor="#30415c" sectionColor="#506786" fadeDistance={9} infiniteGrid/><axesHelper args={[1.8]}/></>}
+function PointMarker(){return <mesh position={[0,.025,0]}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh>}
+function TangencyLine(){return <Line points={[new THREE.Vector3(-1.6,0,0),new THREE.Vector3(1.6,0,0)]} color="#f7bd58" lineWidth={3}/>}
+function Metric({label,value}:{label:string;value:string}){return <div className="metric"><span>{label}</span><strong>{value}</strong></div>}
+function Matrix({title,values}:{title:string;values:number[]}){return <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/>{title}</div><div className="matrix-values">{values.map((v,i)=><span key={i}>{fmt(v)}</span>)}</div></div>}
+function fmt(n:number){return Math.abs(n)<1e-8?'0':n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')}
+function Header(){return <header className="topbar"><div className="brand"><div className="brand-icon"><Waves size={21}/></div><div><b>Differential Geometry Explorer</b><small>微分幾何互動探索器</small></div></div><div className="top-tag"><span className="live-dot"/> INTERACTIVE LAB <span className="version">v1.2</span></div></header>}
+function Tabs({page,setPage}:{page:Page;setPage:(p:Page)=>void}){return <nav className="page-tabs"><button className={page==='theorem'?'page-tab active':'page-tab'} onClick={()=>setPage('theorem')}><BookOpen size={15}/> 01 定理視覺化</button><button className={page==='points'?'page-tab active':'page-tab'} onClick={()=>setPage('points')}><Activity size={15}/> 02 Point Type Explorer</button></nav>}
+function CanvasPanel({children}:{children:React.ReactNode}){return <div className="canvas-wrap"><Canvas camera={{position:[3.7,3.2,4.5],fov:42}}><color attach="background" args={['#101a2b']}/><ambientLight intensity={1.2}/><directionalLight position={[4,7,5]} intensity={2}/>{children}<AxisGrid/><OrbitControls makeDefault enableDamping/></Canvas><div className="canvas-hint">拖曳旋轉 · 滾輪縮放</div></div>}
+function TheoremPage(){
+ const [model,setModel]=useState<TheoremModel>('parabolic')
+ const heightFn=useMemo(()=>(x:number,y:number)=>model==='parabolic'?y*y:y**4,[model])
+ const result=useMemo(()=>calculateGeometry(model==='parabolic'?'parabolic':'planar',0,0),[model])
+ const planar=model==='planar'
+ return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · THEOREM EXPLORER</div><h1>沿曲線相切，<em>曲率會告訴我們什麼？</em></h1><p>視覺化理解：若正則曲面沿正則曲線與固定平面相切，曲線上的點必為拋物點或平坦點。</p></section>
+ <section className="theorem-layout">
+  <aside className="sidebar"><div className="section-kicker">01 / EXAMPLE</div><h2>選擇曲面例子</h2><div className="model-list"><button className={!planar?'model-card selected':'model-card'} onClick={()=>setModel('parabolic')}><span className="model-number">01</span><span className="model-copy"><b>拋物點例子</b><small>z = y²</small></span><span className="select-mark">{!planar?'●':'○'}</span></button><button className={planar?'model-card selected':'model-card'} onClick={()=>setModel('planar')}><span className="model-number">02</span><span className="model-copy"><b>平坦點例子</b><small>z = y⁴</small></span><span className="select-mark">{planar?'●':'○'}</span></button></div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>觀察重點</b><p>黃色直線是相切曲線 α(t)=(t,0,0)，藍色曲面沿此直線貼住平面 z=0。</p></div></div><div className="proof-steps"><b>證明思路</b><p>① 沿曲線法向量 N 固定。</p><p>② 因此 dN(α′(t))=0。</p><p>③ 形狀算子 S=−dN 有非零核向量。</p><p>④ 至少一個主曲率為 0。</p></div></aside>
+  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / TANGENCY VISUALIZATION</div><h2>曲面與固定平面</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><TangencyLine/></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 相切曲線</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{planar?'z = y⁴':'z = y²'}</strong><span className="equation-divider"/><span className="equation-label">TANGENCY CURVE</span><strong>α(t) = (t, 0, 0)</strong></div><div className="theorem-explain"><b>固定平面 Π：z = 0</b><p>在 y=0 時，曲面高度與平面相同，且沿 x 軸的切平面皆為 z=0。曲線方向的法向量不變，因此形狀算子在曲線切向量方向的作用為零。</p></div></section>
+  <aside className="results-column"><div className="section-kicker">03 / CURVATURE RESULT</div><h2>曲線上的點型</h2><div className="classification"><span>POINT CLASSIFICATION</span><b>{result.classification}</b></div><div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div><Matrix title="形狀算子 S = I⁻¹II" values={[result.shape[0][0],result.shape[0][1],result.shape[1][0],result.shape[1][1]]}/><div className="verification"><div><b>定理結論</b><span className="verified">● 符合</span></div><p>{planar?'κ₁ = κ₂ = 0':'κ₁ = 0，κ₂ ≠ 0'}</p><small>{planar?'兩個主曲率皆為零，因此是平坦點。':'恰有一個主曲率為零，因此是拋物點。'}</small></div></aside>
+ </section></>
 }
-
-function Metric({label,value}:{label:string;value:string}) {
-  return <div className="metric"><span>{label}</span><strong>{value}</strong></div>
+function PointPage(){
+ const [model,setModel]=useState<ModelId>('elliptic')
+ const [k1,setK1]=useState(2),[k2,setK2]=useState(2)
+ const heightFn=useMemo(()=>(x:number,y:number)=>.5*(k1*x*x+k2*y*y),[k1,k2])
+ const result=useMemo(()=>calculateGeometry('custom',0,0,k1,k2),[k1,k2])
+ const choose=(id:ModelId)=>{setModel(id);setK1(presets[id].k1);setK2(presets[id].k2)}
+ const type=result.classification
+ return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · POINT CLASSIFICATION</div><h1>認識曲面上的<em>四種點型。</em></h1><p>調整兩個主曲率，觀察曲面形狀與點型分類如何改變。</p></section>
+ <section className="workspace"><aside className="sidebar"><div className="section-kicker">01 / POINT TYPE PRESETS</div><h2>選擇預設點型</h2><div className="model-list">{pointTypes.map((id,i)=><button key={id} onClick={()=>choose(id)} className={model===id?'model-card selected':'model-card'}><span className="model-number">0{i+1}</span><span className="model-copy"><b>{presets[id].name}</b><small>κ₁={presets[id].k1}, κ₂={presets[id].k2}</small></span><span className="select-mark">{model===id?'●':'○'}</span></button>)}</div><div className="parameter"><div className="parameter-head"><label>主曲率 k₁</label><b>{k1.toFixed(1)}</b></div><input aria-label="主曲率 k1" type="range" min="-3" max="3" step=".1" value={k1} onChange={e=>setK1(Number(e.target.value))}/><div className="range-labels"><span>−3</span><span>0</span><span>3</span></div></div><div className="parameter"><div className="parameter-head"><label>主曲率 k₂</label><b>{k2.toFixed(1)}</b></div><input aria-label="主曲率 k2" type="range" min="-3" max="3" step=".1" value={k2} onChange={e=>setK2(Number(e.target.value))}/><div className="range-labels"><span>−3</span><span>0</span><span>3</span></div></div><button className="icon-button reset-curvature" onClick={()=>choose('elliptic')}><RotateCcw size={15}/> 重設為 Elliptic</button><div className="theorem-note"><div className="note-icon"><ArrowLeftRight size={17}/></div><div><b>即時互動</b><p>滑桿直接設定原點的兩個主曲率，曲面及右側數值會同步更新。</p></div></div></aside>
+ <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / 3D VISUALIZATION</div><h2>曲面與觀察點</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><PointMarker/></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 觀察點（原點）</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>z = ½({fmt(k1)}x² + {fmt(k2)}y²)</strong><span className="equation-divider"/><span className="equation-label">POINT</span><strong>(0, 0, 0)</strong></div><p className="model-description">在原點，第一基本形式為單位矩陣，第二基本形式的對角元素即為 k₁、k₂，因此可直接控制兩個主曲率。</p></section>
+ <aside className="results-column"><div className="section-kicker">03 / CURVATURE ANALYSIS</div><h2>曲率分析</h2><div className="classification"><span>POINT TYPE</span><b>{type}</b></div><div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div><Matrix title="第一基本形式 I" values={[result.E,result.F,result.F,result.G]}/><Matrix title="第二基本形式 II" values={[result.e,result.f,result.f,result.g]}/><Matrix title="形狀算子 S = I⁻¹II" values={[result.shape[0][0],result.shape[0][1],result.shape[1][0],result.shape[1][1]]}/><div className="verification"><div><b>分類依據</b><span className="verified">● 即時更新</span></div><p>K = κ₁ × κ₂ = {fmt(result.K)}</p><small>{type==='Elliptic'?'兩個主曲率同號，K > 0。':type==='Hyperbolic'?'兩個主曲率異號，K < 0。':type==='Parabolic'?'恰有一個主曲率為零，K = 0。':'兩個主曲率皆為零，K = 0。'}</small></div></aside></section></>
 }
-
 export default function App(){
-  const [model,setModel]=useState<ModelId>('elliptic')
-  const current=models.find(m=>m.id===model)!
-  const result=useMemo(()=>calculateGeometry(model,0,0),[model])
-  const fmt=(n:number)=>Math.abs(n)<1e-8?'0':n.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')
-  const reset=()=>setModel('elliptic')
-  return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="brand-icon"><Waves size={21}/></div><div><b>Differential Geometry Explorer</b><small>微分幾何互動探索器</small></div></div><div className="top-tag"><span className="live-dot"/> INTERACTIVE LAB <span className="version">v1.1</span></div></header>
-    <section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · POINT CLASSIFICATION</div><h1>認識曲面上的<em>四種點型。</em></h1><p>透過 3D 曲面與主曲率，互動探索橢圓點、雙曲點、拋物點與平坦點的幾何差異。</p></section>
-    <section className="workspace">
-      <aside className="sidebar">
-        <div className="section-kicker">01 / POINT TYPE</div><h2>選擇點的類型</h2>
-        <div className="model-list">{models.map((m,i)=><button key={m.id} onClick={()=>setModel(m.id)} className={model===m.id?'model-card selected':'model-card'}><span className="model-number">0{i+1}</span><span className="model-copy"><b>{m.name}</b><small>{m.type}</small></span><span className="select-mark">{model===m.id?'●':'○'}</span></button>)}</div>
-        <div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>分類依據</b><p>由高斯曲率 K = κ₁κ₂ 判斷：K 正為橢圓點、K 負為雙曲點、K 為零時再檢查主曲率是否皆為零。</p></div></div>
-      </aside>
-      <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / 3D VISUALIZATION</div><h2>曲面與觀察點</h2></div><button className="icon-button" onClick={reset} title="重設"><RotateCcw size={16}/> 重設</button></div>
-        <div className="canvas-wrap"><Canvas camera={{position:[3.7,3.2,4.5],fov:42}}><color attach="background" args={['#101a2b']}/><ambientLight intensity={1.2}/><directionalLight position={[4,7,5]} intensity={2}/><Surface model={model}/><ObservationPoint/><Grid position={[0,-.035,0]} args={[5,5]} cellColor="#30415c" sectionColor="#506786" fadeDistance={9} infiniteGrid/><axesHelper args={[1.8]}/><OrbitControls makeDefault enableDamping/></Canvas><div className="canvas-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 觀察點（原點）</span></div><div className="canvas-hint">拖曳旋轉 · 滾輪縮放</div></div>
-        <div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{current.equation}</strong><span className="equation-divider"/><span className="equation-label">POINT</span><strong>(0, 0, 0)</strong></div>
-        <p className="model-description">{current.description}</p>
-      </section>
-      <aside className="results-column"><div className="section-kicker">03 / CURVATURE ANALYSIS</div><h2>曲率分析</h2><div className="classification"><span>POINT TYPE</span><b>{result.classification}</b></div>
-        <div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div>
-        <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/> 第一基本形式 I</div><div className="matrix-values"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div></div>
-        <div className="matrix-card"><div className="matrix-title"><Sigma size={15}/> 第二基本形式 II</div><div className="matrix-values"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div></div>
-        <div className="matrix-card shape-card"><div className="matrix-title"><Activity size={15}/> 形狀算子 S = I⁻¹II</div><div className="matrix-values"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div>
-        <div className="verification"><div><b>分類驗證</b><span className="verified">● 已計算</span></div><p>K = κ₁ × κ₂ = {fmt(result.K)}</p><small>{result.classification==='Elliptic'?'兩個主曲率同號。':result.classification==='Hyperbolic'?'兩個主曲率異號。':result.classification==='Parabolic'?'一個主曲率為零，另一個不為零。':'兩個主曲率皆為零。'}</small></div>
-      </aside>
-    </section>
-    <footer><span>DIFFERENTIAL GEOMETRY EXPLORER</span><span>向上單位法向量 · Shape operator convention: S = −dN</span><span>Built for mathematical exploration</span></footer>
-  </main>
+ const [page,setPage]=useState<Page>('theorem')
+ return <main className="shell"><Header/><Tabs page={page} setPage={setPage}/>{page==='theorem'?<TheoremPage/>:<PointPage/>}<footer><span>DIFFERENTIAL GEOMETRY EXPLORER</span><span>向上單位法向量 · Shape operator convention: S = −dN</span><span>Built for mathematical exploration</span></footer></main>
 }
