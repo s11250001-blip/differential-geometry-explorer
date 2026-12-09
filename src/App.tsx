@@ -83,7 +83,7 @@ function FormsPage(){
  const [x,setX]=useState(0),[y,setY]=useState(0)
  const [expressions,setExpressions]=useState<ParametricExpressions>({x:'u',y:'v',z:'u^2+v^2'})
  const selected=formModels.find(m=>m.id===model) ?? formModels[0]
- const pointFn=useMemo(()=>compileParametric(model==='custom'?expressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'}),[model,expressions])
+ const pointFn=useMemo(()=>{try{return compileParametric(model==='custom'?expressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'})}catch{return compileParametric({x:'u',y:'v',z:'u^2+v^2'})}},[model,expressions])
  const point=useMemo(()=>pointFn(x,y),[pointFn,x,y])
  const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return calculateGeometry('elliptic',x,y)}},[pointFn,x,y])
  const heightFn=useMemo(()=> (u:number,v:number)=>{
