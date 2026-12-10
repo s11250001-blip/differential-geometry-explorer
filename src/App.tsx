@@ -21,11 +21,34 @@ const torusExamples = [
   { id: 'torus', title: '圓環面（Torus）', equation: '沿圓與 z = 0 相切' },
 ] as const
 
-function TorusTangency({ translucent }: { translucent: boolean }) {
-  const circle = Array.from({length: 129}, (_, i): [number, number, number] => {
-    const angle = i * Math.PI / 64
-    return [torusRadius * Math.cos(angle), 0, torusRadius * Math.sin(angle)]
+const torusPointTypes = [
+  { id: 'elliptic', label: '橢圓點 Elliptic', color: '#55efbe', region: '外側，K > 0' },
+  { id: 'hyperbolic', label: '雙曲點 Hyperbolic', color: '#ff8fc9', region: '內側，K < 0' },
+  { id: 'parabolic', label: '拋物點 Parabolic', color: '#f7bd58', region: '頂部與底部，K = 0' },
+] as const
+
+type TorusPointType = typeof torusPointTypes[number]['id']
+
+function torusCircle(v: number, samples: number, offset = 0): [number, number, number][] {
+  const radius = torusRadius + (tubeRadius + offset) * Math.cos(v)
+  const height = tubeRadius + (tubeRadius + offset) * Math.sin(v)
+  return Array.from({length: samples}, (_, index) => {
+    const u = index * 2 * Math.PI / (samples - 1)
+    return [radius * Math.cos(u), height, radius * Math.sin(u)]
   })
+}
+
+const torusPointPositions = {
+  elliptic: new Float32Array(Array.from({length: 9}, (_, i) => torusCircle((i - 4) * Math.PI / 10, 73, 0.004)).flat(2)),
+  hyperbolic: new Float32Array(Array.from({length: 9}, (_, i) => torusCircle(Math.PI + (i - 4) * Math.PI / 10, 73, 0.004)).flat(2)),
+}
+const topParabolicCircle = torusCircle(Math.PI / 2, 129)
+const bottomParabolicCircle = torusCircle(-Math.PI / 2, 129)
+
+function TorusTangency({ translucent, visibleTypes }: {
+  translucent: boolean
+  visibleTypes: Record<TorusPointType, boolean>
+}) {
   return <>
     <mesh position={[0, tubeRadius, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <torusGeometry args={[torusRadius, tubeRadius, 48, 128]}/>
@@ -35,7 +58,19 @@ function TorusTangency({ translucent }: { translucent: boolean }) {
       <planeGeometry args={[3.3, 3.3]}/>
       <meshBasicMaterial color="#73b5ef" transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide}/>
     </mesh>
-    <Line points={circle} color="#f7bd58" lineWidth={3} depthTest={false} transparent renderOrder={2}/>
+    {torusPointTypes.map(({id,color}) => {
+      if (!visibleTypes[id]) return null
+      if (id === 'parabolic') return <group key={id}>
+        <Line points={topParabolicCircle} color={color} lineWidth={2} transparent renderOrder={2}/>
+        <Line points={bottomParabolicCircle} color={color} lineWidth={3} depthTest={false} transparent renderOrder={2}/>
+      </group>
+      return <points key={id} renderOrder={1}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[torusPointPositions[id],3]}/>
+        </bufferGeometry>
+        <pointsMaterial color={color} size={0.027} transparent depthWrite={false} toneMapped={false}/>
+      </points>
+    })}
   </>
 }
 
@@ -85,6 +120,7 @@ function CanvasPanel({children}:{children:ReactNode}){return <div className="can
 function TheoremPage(){
  const [model,setModel]=useState<TheoremModel>('parabolic')
  const [translucent, setTranslucent] = useState(false)
+ const [visibleTypes, setVisibleTypes] = useState({ elliptic: true, hyperbolic: true, parabolic: true })
  const heightFn=useMemo(()=>(_x:number,y:number)=>model==='parabolic'?y*y:y**4,[model])
  const result=useMemo(() => {
    if (model !== 'torus') return calculateGeometry(model, 0, 0)
@@ -109,9 +145,20 @@ function TheoremPage(){
     <span className="model-copy"><b>曲面半透明</b></span>
     <span className="select-mark" aria-hidden="true">{translucent ? '開' : '關'}</span>
   </button>
-  <div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>觀察重點</b><p>{torus ? "黃色圓是圓環面的最低一圈。旋轉圖形，可以看到整個圓都貼在同一個水平面上。" : "黃色直線是相切曲線 α(t)=(t,0,0)，藍色曲面沿此直線貼住平面 z=0。"}</p></div></div><div className="proof-steps"><b>證明思路</b><p>① 沿曲線法向量 N 固定。</p><p>② 因此 dN(α′(t))=0。</p><p>③ 形狀算子 S=−dN 有非零核向量。</p><p>④ 至少一個主曲率為 0。</p></div></aside>
-  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / TANGENCY VISUALIZATION</div><h2>曲面與固定平面</h2></div></div><CanvasPanel>{torus ? <TorusTangency translucent={translucent}/> : <><Surface heightFn={heightFn} translucent={translucent}/><TangencyLine/></>}</CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 相切曲線</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{torus ? '圓環面 R = 1，r = 0.4' : planar?'z = y⁴':'z = y²'}</strong><span className="equation-divider"/><span className="equation-label">TANGENCY CURVE</span><strong>{torus ? "α(u) = (R cos u, R sin u, 0)" : "α(t) = (t, 0, 0)"}</strong></div><div className="theorem-explain"><b>固定平面 Π：z = 0</b>{torus ? <>
+  {torus && <div className="model-list" role="group" aria-label="圓環面點型">
+    {torusPointTypes.map(({id,label,color,region}) =>
+      <button type="button" key={id} aria-pressed={visibleTypes[id]} className={visibleTypes[id] ? 'model-card selected' : 'model-card'}
+        onClick={()=>setVisibleTypes(current=>({...current,[id]:!current[id]}))}>
+        <span aria-hidden="true" style={{color}}>●</span>
+        <span className="model-copy"><b>{label}</b><small>{region}</small></span>
+        <span className="select-mark" aria-hidden="true">{visibleTypes[id] ? '開' : '關'}</span>
+      </button>
+    )}
+  </div>}
+  <div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>觀察重點</b><p>{torus ? "黃色標出兩圈拋物點。底部一圈與 z = 0 相切。可開啟半透明模式查看內側雙曲點。" : "黃色直線是相切曲線 α(t)=(t,0,0)，藍色曲面沿此直線貼住平面 z=0。"}</p></div></div><div className="proof-steps"><b>證明思路</b><p>① 沿曲線法向量 N 固定。</p><p>② 因此 dN(α′(t))=0。</p><p>③ 形狀算子 S=−dN 有非零核向量。</p><p>④ 至少一個主曲率為 0。</p></div></aside>
+  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / TANGENCY VISUALIZATION</div><h2>曲面與固定平面</h2></div></div><CanvasPanel>{torus ? <TorusTangency translucent={translucent} visibleTypes={visibleTypes}/> : <><Surface heightFn={heightFn} translucent={translucent}/><TangencyLine/></>}</CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> {torus ? "底部黃圈與平面相切" : "相切曲線"}</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{torus ? '圓環面 R = 1，r = 0.4' : planar?'z = y⁴':'z = y²'}</strong><span className="equation-divider"/><span className="equation-label">TANGENCY CURVE</span><strong>{torus ? "α(u) = (R cos u, R sin u, 0)" : "α(t) = (t, 0, 0)"}</strong></div><div className="theorem-explain"><b>固定平面 Π：z = 0</b>{torus ? <>
     <p><span>X(u,v) = ((R + r cos v) cos u, (R + r cos v) sin u, r(1 + sin v))。</span></p>
+    <p>高斯曲率 K = cos v / [r(R + r cos v)]。由於 R &gt; r，分母恆正，所以外側 K &gt; 0、內側 K &lt; 0，頂部與底部的兩個圓上 K = 0。</p>
     <p>當 v = −π/2 時，z = 0，且 Xᵤ、Xᵥ 的垂直分量皆為零。兩個切向量互相垂直，長度分別為 R、r，因此張成水平切平面 z = 0。</p>
     <p>沿黃色圓，向上單位法向量固定為 (0, 0, 1)，所以圓周方向的主曲率為 0。另一個主方向沿半徑 r 的豎直截面圓，主曲率為 1/r = 2.5。因此 K = 0，整個相切圓都是拋物點。</p>
   </> : <p>在 y=0 時，曲面高度與平面相同，且沿 x 軸的切平面皆為 z=0。曲線方向的法向量不變，因此形狀算子在曲線切向量方向的作用為零。</p>}</div></section>
