@@ -51,9 +51,9 @@ export function calculateParametricDerivatives(point:(u:number,v:number)=>[numbe
   return {
     xu:scale(sub(pu,mu),1/(2*h)),
     xv:scale(sub(pv,mv),1/(2*h)),
-    xuu:scale(sub(sub(pu,p.map(n=>2*n)),mu),1/(h*h)),
+    xuu:scale(sub(sub(pu,p),sub(p,mu)),1/(h*h)),
     xuv:scale(sub(sub(puv1,puv2),sub(puv3,puv4)),1/(4*h*h)),
-    xvv:scale(sub(sub(pv,p.map(n=>2*n)),mv),1/(h*h)),
+    xvv:scale(sub(sub(pv,p),sub(p,mv)),1/(h*h)),
   }
 }
 export function calculateParametricGeometry(point:(u:number,v:number)=>[number,number,number],u:number,v:number):GeometryResult {
