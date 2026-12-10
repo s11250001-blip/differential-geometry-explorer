@@ -5,11 +5,39 @@ import * as THREE from 'three'
 import { Activity, BookOpen, RotateCcw, Sigma, Waves, ArrowLeftRight, Calculator } from 'lucide-react'
 import { calculateGeometry, type ModelId } from './math/geometry'
 import { calculateParametricDerivatives, calculateParametricGeometry, compileParametric, validateParametricExpressions, DEFAULT_PARAMETRIC_CONSTANTS, type ParametricExpressions, type ParametricConstants } from './math/parametric'
+import { calculateSymbolicGeometry, realConstants } from './math/symbolic'
+import { assumptionLabels, SymbolicResults } from './SymbolicResults'
 import './App.css'
 
 type Page = 'theorem' | 'points' | 'forms'
 type PresetId = Exclude<ModelId, 'custom'>
-type TheoremModel = 'parabolic' | 'planar'
+type TheoremModel = 'parabolic' | 'planar' | 'torus'
+
+const torusRadius = 1
+const tubeRadius = 0.4
+const torusExamples = [
+  { id: 'parabolic', title: '拋物點例子', equation: 'z = y²' },
+  { id: 'planar', title: '平坦點例子', equation: 'z = y⁴' },
+  { id: 'torus', title: '圓環面（Torus）', equation: '沿圓與 z = 0 相切' },
+] as const
+
+function TorusTangency() {
+  const circle = Array.from({length: 129}, (_, i): [number, number, number] => {
+    const angle = i * Math.PI / 64
+    return [torusRadius * Math.cos(angle), 0, torusRadius * Math.sin(angle)]
+  })
+  return <>
+    <mesh position={[0, tubeRadius, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <torusGeometry args={[torusRadius, tubeRadius, 48, 128]}/>
+      <meshStandardMaterial color="#4f96db"/>
+    </mesh>
+    <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[3.3, 3.3]}/>
+      <meshBasicMaterial color="#73b5ef" transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide}/>
+    </mesh>
+    <Line points={circle} color="#f7bd58" lineWidth={3} depthTest={false}/>
+  </>
+}
 
 const presets: Record<PresetId,{name:string;k1:number;k2:number}> = {
   elliptic:{name:'Elliptic',k1:2,k2:2},
@@ -22,13 +50,21 @@ const pointTypes: PresetId[] = ['elliptic','hyperbolic','parabolic','planar']
 function Surface({heightFn,pointFn}:{heightFn:(x:number,y:number)=>number;pointFn?:(u:number,v:number)=>[number,number,number]}) {
   const geometry = useMemo(() => {
     const min=-1.6,max=1.6,n=90,positions:number[]=[],indices:number[]=[]
+    const valid: boolean[] = []
     for(let j=0;j<=n;j++) for(let i=0;i<=n;i++){
       const x=min+(max-min)*i/n,y=min+(max-min)*j/n
-      positions.push(...(pointFn?pointFn(x,y):[x,heightFn(x,y),y]))
+      try {
+        positions.push(...(pointFn ? pointFn(x,y) : [x,heightFn(x,y),y]))
+        valid.push(true)
+      } catch {
+        positions.push(0,0,0)
+        valid.push(false)
+      }
     }
     for(let j=0;j<n;j++) for(let i=0;i<n;i++){
       const p=j*(n+1)+i
-      indices.push(p,p+1,p+n+1,p+1,p+n+2,p+n+1)
+      if(valid[p] && valid[p+1] && valid[p+n+1]) indices.push(p,p+1,p+n+1)
+      if(valid[p+1] && valid[p+n+2] && valid[p+n+1]) indices.push(p+1,p+n+2,p+n+1)
     }
     const g=new THREE.BufferGeometry()
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
@@ -49,13 +85,31 @@ function CanvasPanel({children}:{children:ReactNode}){return <div className="can
 function TheoremPage(){
  const [model,setModel]=useState<TheoremModel>('parabolic')
  const heightFn=useMemo(()=>(_x:number,y:number)=>model==='parabolic'?y*y:y**4,[model])
- const result=useMemo(()=>calculateGeometry(model==='parabolic'?'parabolic':'planar',0,0),[model])
+ const result=useMemo(() => {
+   if (model !== 'torus') return calculateGeometry(model, 0, 0)
+   const meridianCurvature = 1 / tubeRadius
+   return {
+     classification: 'Parabolic', k1: meridianCurvature, k2: 0,
+     H: meridianCurvature / 2, K: 0, shape: [[0, 0], [0, meridianCurvature]],
+   }
+ },[model])
+ const torus = model === 'torus'
  const planar=model==='planar'
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · THEOREM EXPLORER</div><h1>沿曲線相切，<em>曲率會告訴我們什麼？</em></h1><p>視覺化理解：若正則曲面沿正則曲線與固定平面相切，曲線上的點必為拋物點或平坦點。</p></section>
  <section className="theorem-layout">
-  <aside className="sidebar"><div className="section-kicker">01 / EXAMPLE</div><h2>選擇曲面例子</h2><div className="model-list"><button className={!planar?'model-card selected':'model-card'} onClick={()=>setModel('parabolic')}><span className="model-number">01</span><span className="model-copy"><b>拋物點例子</b><small>z = y²</small></span><span className="select-mark">{!planar?'●':'○'}</span></button><button className={planar?'model-card selected':'model-card'} onClick={()=>setModel('planar')}><span className="model-number">02</span><span className="model-copy"><b>平坦點例子</b><small>z = y⁴</small></span><span className="select-mark">{planar?'●':'○'}</span></button></div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>觀察重點</b><p>黃色直線是相切曲線 α(t)=(t,0,0)，藍色曲面沿此直線貼住平面 z=0。</p></div></div><div className="proof-steps"><b>證明思路</b><p>① 沿曲線法向量 N 固定。</p><p>② 因此 dN(α′(t))=0。</p><p>③ 形狀算子 S=−dN 有非零核向量。</p><p>④ 至少一個主曲率為 0。</p></div></aside>
-  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / TANGENCY VISUALIZATION</div><h2>曲面與固定平面</h2></div></div><CanvasPanel><Surface heightFn={heightFn}/><TangencyLine/></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 相切曲線</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{planar?'z = y⁴':'z = y²'}</strong><span className="equation-divider"/><span className="equation-label">TANGENCY CURVE</span><strong>α(t) = (t, 0, 0)</strong></div><div className="theorem-explain"><b>固定平面 Π：z = 0</b><p>在 y=0 時，曲面高度與平面相同，且沿 x 軸的切平面皆為 z=0。曲線方向的法向量不變，因此形狀算子在曲線切向量方向的作用為零。</p></div></section>
-  <aside className="results-column"><div className="section-kicker">03 / CURVATURE RESULT</div><h2>曲線上的點型</h2><div className="classification"><span>POINT CLASSIFICATION</span><b>{result.classification}</b></div><div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div><Matrix title="形狀算子 S = I⁻¹II" values={[result.shape[0][0],result.shape[0][1],result.shape[1][0],result.shape[1][1]]}/><div className="verification"><div><b>定理結論</b><span className="verified">● 符合</span></div><p>{planar?'κ₁ = κ₂ = 0':'一個主曲率為 0，另一個不為 0'}</p><small>{planar?'兩個主曲率皆為零，因此是平坦點。':'恰有一個主曲率為零，因此是拋物點。'}</small></div></aside>
+  <aside className="sidebar"><div className="section-kicker">01 / EXAMPLE</div><h2>選擇曲面例子</h2><div className="model-list">{torusExamples.map(({id,title,equation}, index) =>
+    <button key={id} aria-pressed={model===id} className={model===id?'model-card selected':'model-card'} onClick={()=>setModel(id)}>
+      <span className="model-number">0{index+1}</span>
+      <span className="model-copy"><b>{title}</b><small>{equation}</small></span>
+      <span className="select-mark">{model===id?'●':'○'}</span>
+    </button>
+  )}</div><div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>觀察重點</b><p>{torus ? "黃色圓是圓環面的最低一圈。旋轉圖形，可以看到整個圓都貼在同一個水平面上。" : "黃色直線是相切曲線 α(t)=(t,0,0)，藍色曲面沿此直線貼住平面 z=0。"}</p></div></div><div className="proof-steps"><b>證明思路</b><p>① 沿曲線法向量 N 固定。</p><p>② 因此 dN(α′(t))=0。</p><p>③ 形狀算子 S=−dN 有非零核向量。</p><p>④ 至少一個主曲率為 0。</p></div></aside>
+  <section className="visual-column"><div className="panel-heading"><div><div className="section-kicker">02 / TANGENCY VISUALIZATION</div><h2>曲面與固定平面</h2></div></div><CanvasPanel>{torus ? <TorusTangency/> : <><Surface heightFn={heightFn}/><TangencyLine/></>}</CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 相切曲線</span></div><div className="equation-strip"><span className="equation-label">SURFACE</span><strong>{torus ? '圓環面 R = 1，r = 0.4' : planar?'z = y⁴':'z = y²'}</strong><span className="equation-divider"/><span className="equation-label">TANGENCY CURVE</span><strong>{torus ? "α(u) = (R cos u, R sin u, 0)" : "α(t) = (t, 0, 0)"}</strong></div><div className="theorem-explain"><b>固定平面 Π：z = 0</b>{torus ? <>
+    <p><span>X(u,v) = ((R + r cos v) cos u, (R + r cos v) sin u, r(1 + sin v))。</span></p>
+    <p>當 v = −π/2 時，z = 0，且 Xᵤ、Xᵥ 的垂直分量皆為零。兩個切向量互相垂直，長度分別為 R、r，因此張成水平切平面 z = 0。</p>
+    <p>沿黃色圓，向上單位法向量固定為 (0, 0, 1)，所以圓周方向的主曲率為 0。另一個主方向沿半徑 r 的豎直截面圓，主曲率為 1/r = 2.5。因此 K = 0，整個相切圓都是拋物點。</p>
+  </> : <p>在 y=0 時，曲面高度與平面相同，且沿 x 軸的切平面皆為 z=0。曲線方向的法向量不變，因此形狀算子在曲線切向量方向的作用為零。</p>}</div></section>
+  <aside className="results-column"><div className="section-kicker">03 / CURVATURE RESULT</div><h2>曲線上的點型</h2><div className="classification"><span>POINT CLASSIFICATION</span><b>{result.classification}</b></div><div className="metric-grid"><Metric label="主曲率 κ₁" value={fmt(result.k1)}/><Metric label="主曲率 κ₂" value={fmt(result.k2)}/><Metric label="平均曲率 H" value={fmt(result.H)}/><Metric label="高斯曲率 K" value={fmt(result.K)}/></div><Matrix title={torus ? "形狀算子 S（圓周、截面方向）" : "形狀算子 S = I⁻¹II"} values={[result.shape[0][0],result.shape[0][1],result.shape[1][0],result.shape[1][1]]}/><div className="verification"><div><b>定理結論</b><span className="verified">● 符合</span></div><p>{planar?'κ₁ = κ₂ = 0':'一個主曲率為 0，另一個不為 0'}</p><small>{planar?'兩個主曲率皆為零，因此是平坦點。':'恰有一個主曲率為零，因此是拋物點。'}</small></div></aside>
  </section></>
 }
 function PointPage(){
@@ -87,11 +141,43 @@ function FormsPage(){
  const [appliedConstants,setAppliedConstants]=useState<ParametricConstants>(DEFAULT_PARAMETRIC_CONSTANTS)
  const [isConfirmed,setIsConfirmed]=useState(true)
  const [inputError,setInputError]=useState('')
- const diagnostics=useMemo(()=>validateParametricExpressions(expressions,constants),[expressions,constants])
- const pointFn=useMemo(()=>compileParametric(model==='custom'?appliedExpressions:{x:'u',y:'v',z:model==='elliptic'?'u^2+v^2':model==='hyperbolic'?'u^2-v^2':model==='parabolic'?'v^2':'u^4+v^4'},appliedConstants),[model,appliedExpressions,appliedConstants])
- const point=useMemo(()=>pointFn(x,y),[pointFn,x,y])
- const derivatives=useMemo(()=>{try{return calculateParametricDerivatives(pointFn,x,y)}catch{return null}},[pointFn,x,y])
- const result=useMemo(()=>{try{return calculateParametricGeometry(pointFn,x,y)}catch{return null}},[pointFn,x,y])
+ const [mode, setMode] = useState<'numeric' | 'symbolic'>('symbolic')
+ const [previewEnabled, setPreviewEnabled] = useState(false)
+ const [assumptions, setAssumptions] = useState(realConstants)
+ const symbolic = mode === 'symbolic'
+ const showPreview = !symbolic || previewEnabled
+ const diagnostics = useMemo(
+   () => symbolic ? [] : validateParametricExpressions(expressions, constants),
+   [symbolic, expressions, constants],
+ )
+ const activeExpressions = useMemo<ParametricExpressions>(() => model === 'custom'
+   ? appliedExpressions
+   : { x: 'u', y: 'v', z: model === 'elliptic' ? 'u^2+v^2' : model === 'hyperbolic' ? 'u^2-v^2' : model === 'parabolic' ? 'v^2' : 'u^4+v^4' },
+   [model, appliedExpressions],
+ )
+ const symbolicResult = useMemo(() => {
+   if (!symbolic) return null
+   try {
+     return { value: calculateSymbolicGeometry(activeExpressions, assumptions) }
+   } catch (error) {
+     return { error: error instanceof Error ? error.message : String(error) }
+   }
+ }, [symbolic, activeExpressions, assumptions])
+ const pointFn = useMemo(
+   () => showPreview ? compileParametric(activeExpressions, symbolic ? constants : appliedConstants) : undefined,
+   [showPreview, activeExpressions, symbolic, constants, appliedConstants],
+ )
+ const point = useMemo(() => {
+   try { return pointFn?.(x,y) ?? null } catch { return null }
+ }, [pointFn,x,y])
+ const derivatives = useMemo(() => {
+   if (symbolic || !pointFn) return null
+   try { return calculateParametricDerivatives(pointFn,x,y) } catch { return null }
+ }, [symbolic,pointFn,x,y])
+ const result = useMemo(() => {
+   if (symbolic || !pointFn) return null
+   try { return calculateParametricGeometry(pointFn,x,y) } catch { return null }
+ }, [symbolic,pointFn,x,y])
  const heightFn=useMemo(()=> (u:number,v:number)=>{
   if(model==='elliptic')return u*u+v*v
   if(model==='hyperbolic')return u*u-v*v
@@ -101,8 +187,11 @@ function FormsPage(){
  const confirm=()=>{
   try{
    if(diagnostics.length){setInputError('請先修正公式錯誤，再確認計算。');return}
-   const compiled=compileParametric(expressions,constants)
-   compiled(x,y)
+   if (symbolic) {
+     calculateSymbolicGeometry(expressions, assumptions)
+   } else {
+     compileParametric(expressions, constants)(x,y)
+   }
    setAppliedExpressions({...expressions})
    setAppliedConstants({...constants})
    setModel('custom')
@@ -113,12 +202,48 @@ function FormsPage(){
  const vector=(v:number[]|undefined)=>v?v.map(fmt).join(', '):'—'
  return <><section className="hero"><div className="eyebrow"><span/> DIFFERENTIAL GEOMETRY · FUNDAMENTAL FORMS</div><h1>計算曲面的<em>基本形式。</em></h1><p>輸入參數化曲面，確認後依序計算一階與二階偏導數，再代入第一、第二基本形式。</p></section>
  <section className="forms-layout forms-layout-revised">
-  <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div><CanvasPanel><Surface heightFn={heightFn} pointFn={pointFn}/><mesh position={point}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh></CanvasPanel><div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></section>
-  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs">{(['x','y','z'] as const).map(coordinate=>{const diagnostic=diagnostics.find(item=>item.coordinate===coordinate);return <div className="expression-field" key={coordinate}><label htmlFor={`expr-${coordinate}`}>{coordinate}(u,v)</label><div className="expression-control"><input id={`expr-${coordinate}`} className={diagnostic?'expression-invalid':''} aria-invalid={!!diagnostic} value={expressions[coordinate]} onChange={e=>{setExpressions(p=>({...p,[coordinate]:e.target.value}));setIsConfirmed(false);setInputError('')}}/><span className={diagnostic?'syntax-indicator syntax-error':'syntax-indicator syntax-valid'}>{diagnostic?'錯誤':'語法 OK'}</span></div>{diagnostic&&<div className="syntax-diagnostic"><b>{coordinate}(u,v)：</b>{diagnostic.message}{diagnostic.position!==undefined&&<><p>錯誤位置：第 {diagnostic.position} 個字元</p><code>{diagnostic.expression}</code><code>{' '.repeat(Math.max(0,diagnostic.position-1))}↑</code></>}</div>}</div>})}</div><div className="constant-settings"><div className="constant-settings-title"><b>參數常數</b><small>可在公式中使用 a、b、c</small></div><div className="constant-inputs">{(['a','b','c'] as const).map(key=><label key={key}>{key}<input type="number" step="any" value={constants[key]} onChange={e=>{setConstants(p=>({...p,[key]:Number(e.target.value)}));setIsConfirmed(false);setInputError('')}}/></label>)}</div></div><div className={diagnostics.length?'syntax-summary has-errors':'syntax-summary'}><span>{diagnostics.length?`發現 ${diagnostics.length} 個公式錯誤`:'三個座標函數語法檢查通過'}</span><small>{diagnostics.length?'請依照欄位提示修正錯誤位置。':'使用 u、v 與常數 a、b、c；按確認後才會更新曲面與偏導數。'}</small></div><button className="confirm-calculate" onClick={confirm} disabled={diagnostics.length>0}><Calculator size={15}/> 確認並計算</button>{inputError&&<p className="input-error">{inputError}</p>}{!isConfirmed&&<p className="pending-note">參數式已修改，請按「確認並計算」套用並重新計算。</p>}<div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。a、b、c 可在下方自行設定。</p></div></div></aside>
-  <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>{setModel(e.target.value as ModelId);setIsConfirmed(true);setInputError('')}}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select><div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div><div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div><button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button></aside>
+  <section className="visual-column forms-visual"><div className="panel-heading"><div><div className="section-kicker">01 / SURFACE PREVIEW</div><h2>曲面與計算位置</h2></div></div>{showPreview ? <><CanvasPanel><Surface heightFn={heightFn} pointFn={pointFn}/>{point && <mesh position={point}><sphereGeometry args={[.055,24,24]}/><meshStandardMaterial color="#f7bd58" emissive="#8a5a16" emissiveIntensity={.8}/></mesh>}</CanvasPanel>{!point && <p className="input-error">目前預覽數值在此點沒有有限的實數座標。</p>}<div className="canvas-legend static-legend"><span><i className="blue-dot"/> 曲面</span><span><i className="gold-line"/> 計算點</span></div><p className="model-description">黃色標記是目前計算點。可拖曳 3D 視圖旋轉曲面，並使用下方控制項改變參數位置。</p></> : <p className="model-description">可在參數常數區開啟 3D 預覽。</p>}</section>
+  <aside className="forms-equation"><div className="section-kicker">02 / PARAMETRIC SURFACE</div><h2>自行輸入 X(u,v)</h2><div className="parametric-inputs">{(['x','y','z'] as const).map(coordinate=>{const diagnostic=diagnostics.find(item=>item.coordinate===coordinate);return <div className="expression-field" key={coordinate}><label htmlFor={`expr-${coordinate}`}>{coordinate}(u,v)</label><div className="expression-control"><input id={`expr-${coordinate}`} className={diagnostic?'expression-invalid':''} aria-invalid={!!diagnostic} value={expressions[coordinate]} onChange={e=>{setExpressions(p=>({...p,[coordinate]:e.target.value}));setIsConfirmed(false);setInputError('')}}/><span className={diagnostic?'syntax-indicator syntax-error':'syntax-indicator syntax-valid'}>{diagnostic?'錯誤':symbolic?'':'語法 OK'}</span></div>{diagnostic&&<div className="syntax-diagnostic"><b>{coordinate}(u,v)：</b>{diagnostic.message}{diagnostic.position!==undefined&&<><p>錯誤位置：第 {diagnostic.position} 個字元</p><code>{diagnostic.expression}</code><code>{' '.repeat(Math.max(0,diagnostic.position-1))}↑</code></>}</div>}</div>})}</div><div className="constant-settings"><div className="constant-settings-title"><b>參數常數</b><small>可在公式中使用 a、b、c</small></div>
+  <label className="field-label" htmlFor="calculation-mode">運算模式</label>
+  <select id="calculation-mode" className="form-select" value={mode} onChange={event=>{
+    const nextMode = event.target.value === 'symbolic' ? 'symbolic' : 'numeric'
+    if (nextMode === 'numeric' && constants !== appliedConstants &&
+        (constants.a !== appliedConstants.a || constants.b !== appliedConstants.b || constants.c !== appliedConstants.c)) {
+      setIsConfirmed(false)
+    }
+    setMode(nextMode)
+    setInputError('')
+  }}>
+    <option value="symbolic">符號運算（未知數）</option>
+    <option value="numeric">數值運算</option>
+  </select>
+  {symbolic && <>
+    <p>直接在公式使用 a、b、c 即可。預設將它們視為任意實數常數。</p>
+    <label><input type="checkbox" checked={previewEnabled} onChange={event=>setPreviewEnabled(event.target.checked)}/> 開啟 3D 預覽</label>
+    {previewEnabled && <p>以下數值只用於 3D 預覽。</p>}
+  </>}
+  {showPreview && <div className="constant-inputs">{(['a','b','c'] as const).map(key=><label key={key}>{key}<input type="number" step="any" value={constants[key]} onChange={e=>{setConstants(p=>({...p,[key]:Number(e.target.value)}));if(!symbolic)setIsConfirmed(false);setInputError('')}}/></label>)}</div>}
+  {symbolic && <details className="symbolic-options"><summary>參數假設（選填）</summary><div className="symbolic-assumptions">{(['a','b','c'] as const).map(key =>
+    <label key={key}>{key} 的假設
+      <select className="form-select" value={assumptions[key]} onChange={event=>{
+        const assumption = event.target.value as typeof assumptions[typeof key]
+        setAssumptions(previous=>({...previous,[key]:assumption}))
+      }}>
+        {Object.entries(assumptionLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
+  )}</div></details>}
+  </div><div className={diagnostics.length?'syntax-summary has-errors':'syntax-summary'}><span>{diagnostics.length?`發現 ${diagnostics.length} 個公式錯誤`:symbolic?'確認後計算符號公式':'三個座標函數語法檢查通過'}</span><small>{diagnostics.length?'請依照欄位提示修正錯誤位置。':'使用 u、v 與常數 a、b、c；按確認後才會更新曲面與偏導數。'}</small></div><button className="confirm-calculate" onClick={confirm} disabled={diagnostics.length>0}><Calculator size={15}/> 確認並計算</button>{inputError&&<p className="input-error">{inputError}</p>}{!isConfirmed&&<p className="pending-note">參數式已修改，請按「確認並計算」套用並重新計算。</p>}<div className="theorem-note"><div className="note-icon"><BookOpen size={17}/></div><div><b>參數化表示</b><p>可輸入三個座標函數；支援 + − * / ^、括號及 sin、cos、exp、sqrt、log 等函數。輸入例如 a*u、b*v、c*u^2。</p></div></div></aside>
+  <aside className="sidebar forms-controls"><div className="section-kicker">03 / INPUT CONTROLS</div><h2>設定曲面與位置</h2><label className="field-label" htmlFor="form-model">曲面範例</label><select id="form-model" className="form-select" value={model} onChange={e=>{setModel(e.target.value as ModelId);setIsConfirmed(true);setInputError('')}}>{formModels.map(m=><option key={m.id} value={m.id}>{m.label} · {m.equation}</option>)}</select>{showPreview && <><div className="form-control-pair"><div className="parameter"><div className="parameter-head"><label htmlFor="form-x">參數 u</label><b>{x.toFixed(2)}</b></div><input id="form-x" type="range" min="-1.2" max="1.2" step=".05" value={x} onChange={e=>setX(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div><div className="parameter"><div className="parameter-head"><label htmlFor="form-y">參數 v</label><b>{y.toFixed(2)}</b></div><input id="form-y" type="range" min="-1.2" max="1.2" step=".05" value={y} onChange={e=>setY(Number(e.target.value))}/><div className="range-labels"><span>−1.2</span><span>0</span><span>1.2</span></div></div></div><button className="icon-button reset-curvature" onClick={()=>{setX(0);setY(0)}}><RotateCcw size={15}/> 重設觀察點</button></>}</aside>
   <aside className="results-column forms-results"><div className="section-kicker">04 / FUNDAMENTAL FORMS</div><h2>偏導數與第一、第二基本形式</h2>
+   {symbolic ? <>
+     {!isConfirmed && <p className="pending-note">顯示上次確認的公式。</p>}
+     {symbolicResult?.value ? <SymbolicResults result={symbolicResult.value} assumptions={assumptions}/>
+       : <p className="input-error" role="status">目前公式無法進行符號計算。{symbolicResult?.error}</p>}
+   </> : <>
    <div className="derivative-sequence"><div className="derivative-heading"><b>步驟 1–5｜依序計算偏導數</b><span>{isConfirmed?'已確認計算':'顯示上次確認結果'}</span></div>{[['1','Xᵤ','∂X / ∂u',derivatives?.xu],['2','Xᵥ','∂X / ∂v',derivatives?.xv],['3','Xᵤᵤ','∂²X / ∂u²',derivatives?.xuu],['4','Xᵤᵥ','∂²X / ∂u∂v',derivatives?.xuv],['5','Xᵥᵥ','∂²X / ∂v²',derivatives?.xvv]].map(([n,symbol,formula,value])=><div className="derivative-row" key={String(n)}><span className="derivative-number">{n}</span><b>{symbol}</b><small>{formula}</small><code>({vector(value as number[]|undefined)})</code></div>)}</div>
    {result?<><div className="derivative-heading substitute-heading"><b>步驟 6｜代入基本形式公式</b><span>I、II 即時更新</span></div><div className="form-result-block"><div className="form-result-title"><b>第一基本形式</b><span>First Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.E)}</span><span>{fmt(result.F)}</span><span>{fmt(result.F)}</span><span>{fmt(result.G)}</span></div><small>I = E du² + 2F dudv + G dv²</small></div><div className="form-result-block"><div className="form-result-title"><b>第二基本形式</b><span>Second Fundamental Form</span></div><div className="form-matrix"><span>{fmt(result.e)}</span><span>{fmt(result.f)}</span><span>{fmt(result.f)}</span><span>{fmt(result.g)}</span></div><small>II = e du² + 2f dudv + g dv²</small></div><div className="form-coeff-grid"><Metric label="E = ⟨Xᵤ, Xᵤ⟩" value={fmt(result.E)}/><Metric label="F = ⟨Xᵤ, Xᵥ⟩" value={fmt(result.F)}/><Metric label="G = ⟨Xᵥ, Xᵥ⟩" value={fmt(result.G)}/><Metric label="e = ⟨Xᵤᵤ, N⟩" value={fmt(result.e)}/><Metric label="f = ⟨Xᵤᵥ, N⟩" value={fmt(result.f)}/><Metric label="g = ⟨Xᵥᵥ, N⟩" value={fmt(result.g)}/></div><div className="form-result-block shape-result"><div className="form-result-title"><b>形狀算子</b><span>S = I⁻¹II</span></div><div className="form-matrix"><span>{fmt(result.shape[0][0])}</span><span>{fmt(result.shape[0][1])}</span><span>{fmt(result.shape[1][0])}</span><span>{fmt(result.shape[1][1])}</span></div></div><div className="verification"><div><b>曲率與分類</b><span className="verified">● 計算完成</span></div><p>κ₁={fmt(result.k1)}　κ₂={fmt(result.k2)}</p><p>H={fmt(result.H)}　K={fmt(result.K)}</p><small>Point Type：{result.classification}</small></div></>:<div className="input-error">目前參數點無法計算，請檢查參數式與正則性。</div>}
+   </>}
   </aside>
  </section></>
 }

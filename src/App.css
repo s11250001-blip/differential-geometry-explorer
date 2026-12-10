@@ -111,3 +111,17 @@
 .syntax-summary.has-errors span,.syntax-summary.has-errors small{color:#f0aaaa}
 .confirm-calculate:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.5)}
 @media(max-width:600px){.constant-settings-title{align-items:flex-start;flex-direction:column}.constant-inputs{gap:6px}}
+.symbolic-assumptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: .75rem;
+}
+.symbolic-results {
+  display: grid;
+  gap: .75rem;
+}
+.symbolic-formula > div {
+  overflow-x: auto;
+  padding: .3rem 0;
+}
