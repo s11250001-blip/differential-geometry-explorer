@@ -12,7 +12,9 @@ const symbols = new Set(['a', 'b', 'c', 'u', 'v', 'pi', 'e'])
 const functions = new Set(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'sqrt', 'log', 'log10', 'abs', 'pow'])
 
 export function calculateSymbolicGeometry(expressions: ParametricExpressions, assumptions = realConstants) {
-  const clean = (expression: string | MathNode) => simplify(expression, {}, { context: simplify.realContext })
+  // mathjs exposes this context at runtime but omits it from its Simplify type.
+  const realContext = Reflect.get(simplify, 'realContext')
+  const clean = (expression: string | MathNode) => simplify(expression, {}, { context: realContext })
   const read = (expression: string) => parse(expression).transform((node, path, parent) => {
     if (node.type === 'SymbolNode') {
       const name = node.toString()
