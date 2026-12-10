@@ -119,7 +119,12 @@
 }
 .symbolic-results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .75rem;
+}
+.forms-results,
+.symbolic-formula {
+  min-width: 0;
 }
 .symbolic-formula > div {
   overflow-x: auto;
